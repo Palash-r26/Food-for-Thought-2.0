@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Prisma, Role } from "@prisma/client";
 import jwt from "jsonwebtoken";
 import { env } from "../../config/env.js";
+import { auditLog } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { AppError } from "../../middleware/error.js";
 
@@ -24,8 +26,10 @@ type Registration = {
 
 function createToken(user: { id: string; role: Role }) {
   return jwt.sign({ role: user.role }, env.JWT_SECRET, {
+    algorithm: "HS256",
     subject: user.id,
-    expiresIn: "1h",
+    jwtid: randomUUID(),
+    expiresIn: "15m",
   });
 }
 
@@ -54,6 +58,7 @@ export async function register(input: Registration) {
     throw error;
   }
 
+  auditLog("auth.register", { userId: user.id, role: user.role });
   return { token: createToken(user), user };
 }
 
@@ -64,10 +69,12 @@ export async function login(input: { email: string; password: string }) {
   });
 
   if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
+    auditLog("auth.login.failed", { email: input.email.toLowerCase() });
     throw new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
   }
 
   const { passwordHash: _passwordHash, ...safeUser } = user;
+  auditLog("auth.login.success", { userId: user.id, role: user.role });
   return { token: createToken(user), user: safeUser };
 }
 
@@ -92,4 +99,13 @@ export async function getCurrentUser(userId: string) {
     throw new AppError(404, "USER_NOT_FOUND", "User was not found.");
   }
   return user;
+}
+
+export async function deleteCurrentUser(userId: string) {
+  await prisma.$transaction(async (tx) => {
+    await tx.address.deleteMany({ where: { userId } });
+    await tx.rewardLedger.deleteMany({ where: { userId } });
+    await tx.user.delete({ where: { id: userId } });
+  });
+  auditLog("auth.delete_account", { userId });
 }

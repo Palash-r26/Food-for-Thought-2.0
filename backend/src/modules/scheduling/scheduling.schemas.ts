@@ -44,7 +44,19 @@ export const partnerScheduleQuerySchema = z
   .refine(({ from, to }) => from <= to, {
     message: "from must be on or before to",
     path: ["from"],
-  });
+  })
+  .refine(
+    ({ from, to }) => {
+      const diffMs =
+        new Date(`${to}T00:00:00.000Z`).getTime() -
+        new Date(`${from}T00:00:00.000Z`).getTime();
+      return diffMs <= 90 * 86_400_000;
+    },
+    {
+      message: "Date range cannot exceed 90 days.",
+      path: ["to"],
+    },
+  );
 
 export const updatePrepStatusSchema = z.object({
   prepStatus: z.enum([

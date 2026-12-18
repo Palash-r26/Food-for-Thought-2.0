@@ -22,14 +22,9 @@ export async function apiClient<T>(
   if (init?.body && !isFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const token =
-    typeof window === "undefined"
-      ? null
-      : window.localStorage.getItem("accessToken");
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
+    credentials: "include",
     headers,
   });
 

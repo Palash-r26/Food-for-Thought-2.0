@@ -11,6 +11,7 @@ export function CartPage() {
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
   const cart = useSelector((state: RootState) => state.cart);
+  const user = useSelector((state: RootState) => state.auth.user);
   const token = useSelector((state: RootState) => state.auth.token);
   const totalPaise = cart.items.reduce(
     (total, item) => total + item.pricePaise * item.qty,
@@ -18,7 +19,7 @@ export function CartPage() {
   );
 
   async function startGroupOrder() {
-    if (!token) {
+    if (!user && !token) {
       navigate("/login");
       return;
     }

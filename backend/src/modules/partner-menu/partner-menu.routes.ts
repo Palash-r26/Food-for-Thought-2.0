@@ -1,12 +1,29 @@
 import { Role } from "@prisma/client";
 import { Router, type RequestHandler } from "express";
+import rateLimit from "express-rate-limit";
 import multer from "multer";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 import { AppError } from "../../middleware/error.js";
+import { validateBody } from "../../middleware/validate.js";
+import {
+  createMenuItemSchema,
+  updateMenuItemSchema,
+} from "./partner-menu.schemas.js";
 import {
   listPartnerMenuItemsController,
   uploadPartnerMenuImageController,
+  createPartnerMenuItemController,
+  updatePartnerMenuItemController,
+  deletePartnerMenuItemController,
 } from "./partner-menu.controller.js";
+
+const imageUploadRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  keyGenerator: (req) => req.auth?.userId ?? req.ip ?? "unknown",
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+});
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -34,4 +51,7 @@ const receiveMenuImage: RequestHandler = (req, res, next) => {
 export const partnerMenuRouter = Router();
 partnerMenuRouter.use(requireAuth, requireRole(Role.PARTNER));
 partnerMenuRouter.get("/", listPartnerMenuItemsController);
-partnerMenuRouter.put("/:id/image", receiveMenuImage, uploadPartnerMenuImageController);
+partnerMenuRouter.post("/", validateBody(createMenuItemSchema), createPartnerMenuItemController);
+partnerMenuRouter.patch("/:id", validateBody(updateMenuItemSchema), updatePartnerMenuItemController);
+partnerMenuRouter.delete("/:id", deletePartnerMenuItemController);
+partnerMenuRouter.put("/:id/image", imageUploadRateLimit, receiveMenuImage, uploadPartnerMenuImageController);

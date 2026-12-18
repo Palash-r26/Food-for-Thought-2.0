@@ -6,6 +6,8 @@ declare global {
       auth?: {
         userId: string;
         role: Role;
+        jti?: string;
+        exp?: number;
       };
     }
   }

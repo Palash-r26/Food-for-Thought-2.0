@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { Role } from "@prisma/client";
+import rateLimit from "express-rate-limit";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 import {
   validateBody,
@@ -33,9 +34,18 @@ groupCartRouter.post(
   validateBody(createGroupCartSchema),
   createGroupCartController,
 );
+const joinRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  keyGenerator: (req) => req.auth?.userId ?? req.ip ?? "unknown",
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+});
+
 groupCartRouter.post(
   "/join",
   ...customer,
+  joinRateLimit,
   validateBody(joinGroupCartSchema),
   joinGroupCartController,
 );

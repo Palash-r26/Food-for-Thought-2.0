@@ -28,8 +28,8 @@ Legend: [ ] pending, [~] in progress, [x] completed, [T] tested. Update this fil
 - [T] R2.4 Cancellation quote, fee/refund, and idempotent cancellation
 
 ## R3 Mess and tiffin
-- [~] R3.1 Partner account role exists; vendor profile registration is not implemented
-- [~] R3.2 Menu photos upload to Cloudinary; menu item creation/editing is not implemented
+- [x] R3.1 Authenticated partner registers one owned mess/tiffin vendor profile
+- [x] R3.2 Partner-owned menu item listing, creation, editing, removal and Cloudinary photo upload
 - [ ] R3.3 Receive orders
 - [ ] R3.4 Delivery-partner matching (simulated)
 - [~] R3.5 Seeded vendor verification badges only; verification workflow is not implemented
@@ -54,14 +54,15 @@ Legend: [ ] pending, [~] in progress, [x] completed, [T] tested. Update this fil
 - [ ] X4 Food donation
 
 ## Verification notes
-- Backend: 18 automated tests passed; the API tests require the seeded PostgreSQL database.
-- Frontend: 1 cart UI test passed; frontend build passed.
+- R3.1/R3.2 focused API coverage added for role checks, profile ownership, validation, duplicate profile registration, menu ownership and updates.
+- Backend and frontend test/build commands were attempted for R3.1/R3.2 but could not run because dependencies are absent and package installation stalled in this environment. Previous baseline: backend 18 tests, frontend 1 test; builds passed.
 - Browser smoke check: vendor listing, vendor menu, add-to-cart and cart display passed.
 - Group checkout, authenticated schedule/cancellation and partner dashboard still need a signed-in browser walkthrough.
 - Render PostgreSQL has the initial schema and seeded catalog; the additive `MenuItem.imagePublicId` migration was applied successfully.
-- Cloudinary ping and temporary photo upload -> PostgreSQL -> public menu round-trip passed; temporary test asset and rows were removed.
+- Cloudinary ping and temporary photo upload -> PostgreSQL -> public menu round-trip passed previously; current partner CRUD change still needs full test/build verification.
 - Redis ping and vendor-catalog cache round-trip passed. Add the configured provider variables to Render before deploying.
 - Seed-image copy is pending: all 35 unique Swiggy source URLs currently return HTTP 404; the attempted sync left the database unchanged.
+- Do not run `npm run seed` against the configured database. Render environment variable presence was not independently verified from this workspace; no values were printed.
 
 ## Open decisions (see REQUIREMENTS.md, Open items O1 to O6)
 - [ ] Refund and fee percentages

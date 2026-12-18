@@ -23,10 +23,7 @@ type AuthState = {
 };
 
 const initialState: AuthState = {
-  token:
-    typeof window === "undefined"
-      ? null
-      : window.localStorage.getItem("accessToken"),
+  token: null,
   user: null,
 };
 

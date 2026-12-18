@@ -43,6 +43,7 @@ export async function getSchedule(id: string, userId: string) {
       refundPaise: true,
     },
     orderBy: [{ date: "asc" }, { slot: "asc" }],
+    take: 200,
   });
   return {
     schedule: {
@@ -309,9 +310,10 @@ export async function listPartnerSchedule(
       schedule: { vendorId: vendor.id },
     },
     include: {
-      schedule: { select: { title: true, userId: true } },
+      schedule: { select: { title: true } },
     },
     orderBy: [{ date: "asc" }, { slot: "asc" }],
+    take: 200,
   });
   return { meals };
 }

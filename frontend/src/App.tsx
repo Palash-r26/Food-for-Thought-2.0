@@ -1,11 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { ToastContainer, toast } from "react-toastify";
 import { apiClient } from "./api/client";
 import type { AppDispatch, RootState } from "./app/store";
 import { Button } from "./components/ui";
-import { clearSession, setUser, type User } from "./features/auth/authSlice";
+import { clearSession, setSession, type User } from "./features/auth/authSlice";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage, SignupPage } from "./pages/AuthPages";
 import { VendorPage } from "./pages/VendorPage";
@@ -14,34 +14,17 @@ import { GroupCartPage, JoinGroupPage } from "./pages/GroupCartPage";
 import { PartnerSchedulePage, SchedulePage } from "./pages/SchedulePage";
 import { PartnerMenuPage } from "./pages/PartnerMenuPage";
 
-function AppLayout() {
+function AppLayout({ authChecked }: { authChecked: boolean }) {
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
-  const { token, user } = useSelector((state: RootState) => state.auth);
+  const { user } = useSelector((state: RootState) => state.auth);
 
-  useEffect(() => {
-    if (!token || user) return;
-    let active = true;
-    apiClient<{ user: User }>("/auth/me")
-      .then(({ user: currentUser }) => {
-        if (active) dispatch(setUser(currentUser));
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if ((error as { status?: number }).status === 401) {
-          window.localStorage.removeItem("accessToken");
-          dispatch(clearSession());
-        } else {
-          toast.error(error instanceof Error ? error.message : "Could not load your account.");
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [dispatch, token, user]);
-
-  function logout() {
-    window.localStorage.removeItem("accessToken");
+  async function logout() {
+    try {
+      await apiClient("/auth/logout", { method: "POST" });
+    } catch {
+      // Clear local session state even if the cookie already expired.
+    }
     dispatch(clearSession());
     toast.info("You have signed out.");
     navigate("/");
@@ -63,7 +46,7 @@ function AppLayout() {
             )}
             {user?.role === "PARTNER" && (
               <>
-                <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/partner/menu">Menu photos</Link>
+                <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/partner/menu">Manage menu</Link>
                 <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/partner/schedule">Upcoming schedule</Link>
               </>
             )}
@@ -81,36 +64,59 @@ function AppLayout() {
           </div>
         </nav>
       </header>
-      <Outlet />
+      <Outlet context={{ authChecked }} />
       <ToastContainer autoClose={3500} position="bottom-right" />
     </div>
   );
 }
 
-function RequireRole({ role }: { role: User["role"] }) {
-  const { token, user } = useSelector((state: RootState) => state.auth);
-  if (!token) return <Navigate replace to="/login" />;
-  if (!user) return <div className="mx-auto max-w-5xl px-4 py-10">Loading account…</div>;
+function RequireRole({ role, authChecked }: { role: User["role"]; authChecked: boolean }) {
+  const { user } = useSelector((state: RootState) => state.auth);
+  if (!authChecked && !user) return <div className="mx-auto max-w-5xl px-4 py-10">Loading account…</div>;
+  if (!user) return <Navigate replace to="/login" />;
   if (user.role !== role) return <Navigate replace to="/" />;
   return <Outlet />;
 }
 
 export function App() {
+  const dispatch = useDispatch<AppDispatch>();
+  const [authChecked, setAuthChecked] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiClient<{ user: User }>("/auth/me")
+      .then(({ user: currentUser }) => {
+        if (active) dispatch(setSession({ token: "cookie", user: currentUser }));
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if ((error as { status?: number }).status === 401) {
+          dispatch(clearSession());
+        }
+      })
+      .finally(() => {
+        if (active) setAuthChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [dispatch]);
+
   return (
     <Routes>
-      <Route element={<AppLayout />}>
+      <Route element={<AppLayout authChecked={authChecked} />}>
         <Route index element={<HomePage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="signup" element={<SignupPage />} />
         <Route path="vendors/:vendorId" element={<VendorPage />} />
         <Route path="cart" element={<CartPage />} />
-        <Route element={<RequireRole role="CUSTOMER" />}>
+        <Route element={<RequireRole authChecked={authChecked} role="CUSTOMER" />}>
           <Route path="join-group" element={<JoinGroupPage />} />
           <Route path="group-carts/:cartId" element={<GroupCartPage />} />
           <Route path="schedule" element={<SchedulePage />} />
           <Route path="schedule/:scheduleId" element={<SchedulePage />} />
         </Route>
-        <Route element={<RequireRole role="PARTNER" />}>
+        <Route element={<RequireRole authChecked={authChecked} role="PARTNER" />}>
           <Route path="partner/menu" element={<PartnerMenuPage />} />
           <Route path="partner/schedule" element={<PartnerSchedulePage />} />
         </Route>

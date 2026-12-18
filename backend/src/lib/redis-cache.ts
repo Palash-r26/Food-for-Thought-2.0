@@ -1,7 +1,16 @@
 import { createClient } from "redis";
 import { env } from "../config/env.js";
 
-const client = env.REDIS_URL ? createClient({ url: env.REDIS_URL }) : null;
+const client = env.REDIS_URL
+  ? createClient({
+      url: env.REDIS_URL,
+      socket: { connectTimeout: 3000 },
+    })
+  : null;
+
+export function getRedisClient() {
+  return client;
+}
 
 client?.on("error", (error) => {
   console.error("Redis cache client error:", error.message);

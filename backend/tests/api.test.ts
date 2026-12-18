@@ -17,6 +17,8 @@ const createdCartIds: string[] = [];
 const createdOrderIds: string[] = [];
 const createdScheduleIds: string[] = [];
 const createdMealIds: string[] = [];
+const createdVendorIds: string[] = [];
+const createdMenuItemIds: string[] = [];
 
 async function createCustomer(): Promise<Session> {
   const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
@@ -77,6 +79,8 @@ async function seedVendorAndItems() {
 }
 
 afterAll(async () => {
+  if (createdMenuItemIds.length) await prisma.menuItem.deleteMany({ where: { id: { in: createdMenuItemIds } } });
+  if (createdVendorIds.length) await prisma.vendor.deleteMany({ where: { id: { in: createdVendorIds } } });
   if (createdCartIds.length) {
     await prisma.groupCartItem.deleteMany({
       where: { groupCartId: { in: createdCartIds } },
@@ -105,6 +109,37 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe("partner profile and menu API", () => {
+  it("registers owned vendor profiles and validates, updates, and deletes owned menu items", async () => {
+    const partner = await request(app).post("/api/v1/auth/register").send({
+      name: "CRUD Partner", email: `crud-${randomUUID()}@example.test`, phone: `+91${randomUUID().replace(/-/g, "").slice(0, 10)}`, password: "TestPass123!", role: "PARTNER",
+    }).expect(201);
+    createdUserIds.push(partner.body.user.id);
+    const customer = await createCustomer();
+
+    await request(app).post("/api/v1/partners/register").set("Authorization", `Bearer ${customer.token}`).send({ name: "Nope", type: "MESS" }).expect(403);
+    await request(app).post("/api/v1/partners/register").set("Authorization", `Bearer ${partner.body.token}`).send({ name: "x", type: "RESTAURANT" }).expect(400);
+    const profile = await request(app).post("/api/v1/partners/register").set("Authorization", `Bearer ${partner.body.token}`).send({ name: "Campus Mess", type: "MESS", fssaiNo: "FSSAI-TEST" }).expect(201);
+    createdVendorIds.push(profile.body.vendor.id);
+    expect((await request(app).get("/api/v1/partners/me").set("Authorization", `Bearer ${partner.body.token}`).expect(200)).body.vendor.name).toBe("Campus Mess");
+    await request(app).post("/api/v1/partners/register").set("Authorization", `Bearer ${partner.body.token}`).send({ name: "Again", type: "TIFFIN" }).expect(409);
+
+    const badPrice = await request(app).post("/api/v1/partner/menu-items").set("Authorization", `Bearer ${partner.body.token}`).send({ name: "Dal", pricePaise: 0.99, veg: true }).expect(400);
+    expect(badPrice.body.error.code).toBe("VALIDATION_ERROR");
+    const created = await request(app).post("/api/v1/partner/menu-items").set("Authorization", `Bearer ${partner.body.token}`).send({ name: "Dal", pricePaise: 1250, veg: true, slot: "LUNCH" }).expect(201);
+    createdMenuItemIds.push(created.body.item.id);
+    expect(created.body.item.pricePaise).toBe(1250);
+    const other = await request(app).post("/api/v1/auth/register").send({ name: "Other Partner", email: `other-${randomUUID()}@example.test`, phone: `+91${randomUUID().replace(/-/g, "").slice(0, 10)}`, password: "TestPass123!", role: "PARTNER" }).expect(201);
+    createdUserIds.push(other.body.user.id);
+    await request(app).patch(`/api/v1/partner/menu-items/${created.body.item.id}`).set("Authorization", `Bearer ${other.body.token}`).send({ pricePaise: 1 }).expect(404);
+    const updated = await request(app).patch(`/api/v1/partner/menu-items/${created.body.item.id}`).set("Authorization", `Bearer ${partner.body.token}`).send({ pricePaise: 1500, available: false }).expect(200);
+    expect(updated.body.item).toMatchObject({ pricePaise: 1500, available: false });
+    await request(app).delete(`/api/v1/partner/menu-items/${created.body.item.id}`).set("Authorization", `Bearer ${other.body.token}`).expect(404);
+    await request(app).delete(`/api/v1/partner/menu-items/${created.body.item.id}`).set("Authorization", `Bearer ${partner.body.token}`).expect(204);
+    createdMenuItemIds.pop();
+  });
+});
+
 describe("authentication and catalog API", () => {
   it("hashes passwords and never returns passwordHash", async () => {
     const session = await createCustomer();
@@ -126,6 +161,25 @@ describe("authentication and catalog API", () => {
       .expect(200);
     expect(JSON.stringify(me.body)).not.toContain("passwordHash");
     expect(me.body.user.addresses).toEqual([]);
+  });
+
+  it("sets HttpOnly cookie, revokes tokens on logout, and supports account deletion", async () => {
+    const session = await createCustomer();
+    const login = await request(app)
+      .post("/api/v1/auth/login")
+      .send({ email: session.user.email, password: "TestPass123!" })
+      .expect(200);
+
+    const setCookie = login.headers["set-cookie"] as unknown as string[] | undefined;
+    expect(setCookie?.some((c) => c.startsWith("accessToken=") && c.includes("HttpOnly"))).toBe(true);
+    const cookiePair = setCookie![0].split(";")[0];
+
+    await request(app).get("/api/v1/auth/me").set("Cookie", cookiePair).expect(200);
+    await request(app).post("/api/v1/auth/logout").set("Authorization", `Bearer ${login.body.token}`).expect(204);
+    await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${login.body.token}`).expect(401);
+
+    await request(app).delete("/api/v1/auth/me").set("Authorization", `Bearer ${session.token}`).expect(204);
+    await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${session.token}`).expect(401);
   });
 
   it("rejects customers from partner routes", async () => {

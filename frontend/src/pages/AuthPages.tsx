@@ -12,7 +12,6 @@ type SessionResponse = { token: string; user: User };
 function useSaveSession() {
   const dispatch = useDispatch<AppDispatch>();
   return (session: SessionResponse) => {
-    window.localStorage.setItem("accessToken", session.token);
     dispatch(setSession(session));
   };
 }

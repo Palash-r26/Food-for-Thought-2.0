@@ -12,6 +12,7 @@ const corsOriginsSchema = z
   );
 
 const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(32),
   CORS_ORIGIN: corsOriginsSchema,
@@ -34,6 +35,22 @@ const envSchema = z.object({
       path: ["CLOUDINARY_CLOUD_NAME"],
       message: "Set all three Cloudinary variables or leave all three unset.",
     });
+  }
+  if (values.NODE_ENV === "production") {
+    if (!/[?&]sslmode=require\b/i.test(values.DATABASE_URL) && !/[?&]ssl=true\b/i.test(values.DATABASE_URL)) {
+      context.addIssue({
+        code: "custom",
+        path: ["DATABASE_URL"],
+        message: "DATABASE_URL must require TLS (sslmode=require) in production.",
+      });
+    }
+    if (values.REDIS_URL && !values.REDIS_URL.startsWith("rediss://")) {
+      context.addIssue({
+        code: "custom",
+        path: ["REDIS_URL"],
+        message: "REDIS_URL must use rediss:// (TLS) in production.",
+      });
+    }
   }
 });
 

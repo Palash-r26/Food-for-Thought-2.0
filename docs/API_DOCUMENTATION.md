@@ -45,16 +45,19 @@ Example checkout response:
 | PATCH | /partner/scheduled-meals/:id/prep | `{prepStatus}` |
 
 ## Implementation status
-Authentication, catalog, group-cart, scheduling, and partner menu-photo endpoints above are implemented. The schedule lookup endpoint is an implementation addition needed by the planner. Partner profile registration, the rest of menu CRUD, order administration, delivery matching, R4 packaging and rewards, and Swiggy MCP integration remain planned and are not available as API routes yet.
+Authentication, catalog, group-cart, scheduling, partner profile registration, partner menu CRUD, and partner menu-photo endpoints above are implemented. The schedule lookup endpoint is an implementation addition needed by the planner. Order administration, delivery matching, R4 packaging and rewards, and Swiggy MCP integration remain planned and are not available as API routes yet.
 
 ## Separate media and cache services
 Cloudinary stores menu image files; PostgreSQL stores the `MenuItem.imageUrl` and `MenuItem.imagePublicId` metadata. Redis is an independent optional cache for vendor listings and menus (60-second TTL); it does not store image files or replace PostgreSQL.
 
 ## R3 Partners
-| POST | /partners/register | `{name,type:"MESS"|"TIFFIN",fssaiNo}` |
+| GET | /partners/me | PARTNER; returns the authenticated partner's vendor profile or `null` |
+| POST | /partners/register | PARTNER; `{name,type:"MESS"|"TIFFIN",fssaiNo?}` creates one owned vendor profile |
 | GET | /partner/menu-items | PARTNER; lists the authenticated partner's menu |
-| PUT | /partner/menu-items/:id/image | PARTNER; multipart field `image`, JPEG/PNG/WebP, maximum 5 MB; uploaded to Cloudinary and URL stored on MenuItem |
-| POST/PATCH/DELETE | /partner/menu-items | PARTNER; planned menu CRUD |
+| POST | /partner/menu-items | PARTNER; `{name,pricePaise,veg,slot?,available?}`; integer paise price is server-validated |
+| PATCH | /partner/menu-items/:id | PARTNER; partial menu fields; only items owned by the authenticated partner |
+| DELETE | /partner/menu-items/:id | PARTNER; only items owned by the authenticated partner |
+| PUT | /partner/menu-items/:id/image | PARTNER; multipart field `image`, JPEG/PNG/WebP, maximum 5 MB; uploaded to Cloudinary and URL/public ID stored on MenuItem |
 | GET | /partner/orders | PARTNER |
 | PATCH | /partner/orders/:id/status | PARTNER |
 | POST | /orders/:id/assign-delivery | PARTNER; simulated rider match |

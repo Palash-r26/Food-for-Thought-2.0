@@ -29,6 +29,8 @@ export async function listVendors(query: VendorQuery) {
       verifiedAt: true,
     },
     orderBy: { name: "asc" },
+    take: query.limit,
+    skip: query.offset,
   });
   const result = { vendors };
   await setCachedJson(cacheKey, result);
@@ -65,6 +67,7 @@ async function readVendorMenu(vendorId: string) {
           imageUrl: true,
         },
         orderBy: { name: "asc" },
+        take: 200,
       },
     },
   });

@@ -10,10 +10,16 @@ import { vendorsRouter } from "./modules/vendors/vendors.routes.js";
 import { groupCartRouter } from "./modules/group-cart/group-cart.routes.js";
 import { schedulingRouter } from "./modules/scheduling/scheduling.routes.js";
 import { partnerMenuRouter } from "./modules/partner-menu/partner-menu.routes.js";
+import { partnerRouter } from "./modules/partners/partners.routes.js";
 
 export const app = express();
 
+app.set("trust proxy", 1);
 app.use(helmet());
+app.use((_req, res, next) => {
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
+  next();
+});
 const allowedOrigins = new Set(env.CORS_ORIGIN);
 app.use(
   cors({
@@ -24,13 +30,21 @@ app.use(
       }
       callback(new AppError(403, "ORIGIN_NOT_ALLOWED", "This origin is not allowed."));
     },
+    credentials: true,
   }),
 );
-app.use(express.json());
+app.use(express.json({ limit: "100kb" }));
+const apiRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+});
+app.use("/api/v1", apiRateLimit);
 const authRateLimit = rateLimit(
   {
     windowMs: 15 * 60 * 1000,
-    limit: 100,
+    limit: 60,
     standardHeaders: "draft-8",
     legacyHeaders: false,
   },
@@ -49,6 +63,7 @@ app.use("/api/v1/vendors", vendorsRouter);
 app.use("/api/v1/group-carts", groupCartRouter);
 app.use("/api/v1", schedulingRouter);
 app.use("/api/v1/partner/menu-items", partnerMenuRouter);
+app.use("/api/v1/partners", partnerRouter);
 
 app.use((_req, _res, next) => {
   next(new AppError(404, "NOT_FOUND", "Route was not found."));
