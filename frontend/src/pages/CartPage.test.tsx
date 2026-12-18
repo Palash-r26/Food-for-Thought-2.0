@@ -44,7 +44,7 @@ describe("CartPage", () => {
 
     render(
       <Provider store={store}>
-        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MemoryRouter>
           <CartPage />
         </MemoryRouter>
       </Provider>,
