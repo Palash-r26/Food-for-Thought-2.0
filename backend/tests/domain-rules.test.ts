@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import { computeShares } from "../src/lib/split.js";
+import { canEditMeal, cancelQuote } from "../src/lib/scheduling.js";
+
+describe("computeShares", () => {
+  const items = [
+    { addedById: "p1", qty: 1, unitPricePaise: 5000 },
+    { addedById: "p2", qty: 1, unitPricePaise: 15000 },
+    { addedById: "p3", qty: 1, unitPricePaise: 10000 },
+  ];
+
+  it("allocates each member's own items in BY_ITEMS mode", () => {
+    expect(computeShares(items, ["p1", "p2", "p3"], "BY_ITEMS")).toEqual([
+      { userId: "p1", amountPaise: 5000 },
+      { userId: "p2", amountPaise: 15000 },
+      { userId: "p3", amountPaise: 10000 },
+    ]);
+  });
+
+  it("splits 30000 paise equally across three members", () => {
+    expect(computeShares(items, ["p1", "p2", "p3"], "EQUAL")).toEqual([
+      { userId: "p1", amountPaise: 10000 },
+      { userId: "p2", amountPaise: 10000 },
+      { userId: "p3", amountPaise: 10000 },
+    ]);
+  });
+
+  it("distributes remainder paise exactly in member order", () => {
+    expect(
+      computeShares(
+        [{ addedById: "p1", qty: 1, unitPricePaise: 100 }],
+        ["p1", "p2", "p3"],
+        "EQUAL",
+      ),
+    ).toEqual([
+      { userId: "p1", amountPaise: 34 },
+      { userId: "p2", amountPaise: 33 },
+      { userId: "p3", amountPaise: 33 },
+    ]);
+  });
+
+  it("charges zero in BY_ITEMS mode to a member who added nothing", () => {
+    expect(
+      computeShares(
+        [{ addedById: "p1", qty: 1, unitPricePaise: 5000 }],
+        ["p1", "p2"],
+        "BY_ITEMS",
+      ),
+    ).toEqual([
+      { userId: "p1", amountPaise: 5000 },
+      { userId: "p2", amountPaise: 0 },
+    ]);
+  });
+
+  it("rejects an empty member list", () => {
+    expect(() => computeShares(items, [], "EQUAL")).toThrow(
+      "A split requires at least one member.",
+    );
+  });
+});
+
+describe("canEditMeal", () => {
+  it.each([
+    ["2026-12-29", "2026-12-18", true],
+    ["2026-12-29", "2026-12-19", true],
+    ["2026-12-29", "2026-12-20", false],
+  ])("returns %s with reference date %s => %s", (meal, now, expected) => {
+    expect(canEditMeal(meal, new Date(`${now}T12:00:00.000Z`))).toBe(expected);
+  });
+});
+
+describe("cancelQuote", () => {
+  const policyRows = [
+    { minDaysBefore: 10, prepStarted: false, refundPercent: 100 },
+    { minDaysBefore: 0, prepStarted: false, refundPercent: 50 },
+    { minDaysBefore: 0, prepStarted: true, refundPercent: 0 },
+  ];
+
+  it("uses the full-refund policy before the cutoff", () => {
+    expect(
+      cancelQuote(
+        {
+          date: "2026-12-29",
+          amountPaise: 10000,
+          prepStatus: "NOT_STARTED",
+        },
+        new Date("2026-12-18T12:00:00.000Z"),
+        policyRows,
+      ),
+    ).toMatchObject({
+      daysBefore: 11,
+      prepStatus: "NOT_STARTED",
+      feePaise: 0,
+      refundPaise: 10000,
+      policyRule: expect.any(String),
+    });
+  });
+
+  it("uses the partial-refund policy after cutoff and before preparation", () => {
+    expect(
+      cancelQuote(
+        {
+          date: "2026-12-29",
+          amountPaise: 10001,
+          prepStatus: "NOT_STARTED",
+        },
+        new Date("2026-12-27T12:00:00.000Z"),
+        policyRows,
+      ),
+    ).toMatchObject({
+      daysBefore: 2,
+      feePaise: 5001,
+      refundPaise: 5000,
+    });
+  });
+
+  it("gives no refund after preparation starts", () => {
+    expect(
+      cancelQuote(
+        {
+          date: "2026-12-29",
+          amountPaise: 10000,
+          prepStatus: "STARTED",
+        },
+        new Date("2026-12-18T12:00:00.000Z"),
+        policyRows,
+      ),
+    ).toMatchObject({
+      daysBefore: 11,
+      feePaise: 10000,
+      refundPaise: 0,
+    });
+  });
+});

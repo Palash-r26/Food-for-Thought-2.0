@@ -1,0 +1,30 @@
+.DS_Store
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.vscode/
+.idea/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+**/.env
+*.pem
+*.key
+
+# Frontend
+.vercel/
+
+# Test artifacts
+tests/e2e/videos/
+tests/e2e/screenshots/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
