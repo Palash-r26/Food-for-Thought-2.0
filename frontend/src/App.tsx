@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { ToastContainer, toast } from "react-toastify";
 import { apiClient } from "./api/client";
@@ -17,7 +17,9 @@ import { PartnerMenuPage } from "./pages/PartnerMenuPage";
 function AppLayout({ authChecked }: { authChecked: boolean }) {
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useSelector((state: RootState) => state.auth);
+  const isHome = location.pathname === "/";
 
   async function logout() {
     try {
@@ -32,38 +34,47 @@ function AppLayout({ authChecked }: { authChecked: boolean }) {
 
   return (
     <div className="min-h-screen bg-slate-50 text-ink">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
-        <nav className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4" aria-label="Main navigation">
-          <Link className="shrink-0 text-lg font-extrabold text-brand" to="/">Food for Thought</Link>
-          <div className="flex items-center gap-2 overflow-x-auto text-sm">
-            <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/">Discover</Link>
-            <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/cart">Cart</Link>
-            {user?.role === "CUSTOMER" && (
-              <>
-                <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/join-group">Join group</Link>
-                <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/schedule">Meal planner</Link>
-              </>
-            )}
-            {user?.role === "PARTNER" && (
-              <>
-                <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/partner/menu">Manage menu</Link>
-                <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/partner/schedule">Upcoming schedule</Link>
-              </>
-            )}
-            {user ? (
-              <>
-                <span className="hidden max-w-36 truncate text-slate-600 sm:inline">Hi, {user.name}</span>
-                <Button className="min-h-10 px-3 py-1 text-sm" onClick={logout}>Sign out</Button>
-              </>
-            ) : (
-              <>
-                <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/login">Sign in</Link>
-                <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/signup">Sign up</Link>
-              </>
-            )}
-          </div>
-        </nav>
-      </header>
+      {!isHome && (
+        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
+          <nav className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4" aria-label="Main navigation">
+            <Link className="flex shrink-0 items-center gap-2 text-lg font-extrabold text-[#FF5200]" to="/">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF5200] text-white">
+                <svg aria-hidden="true" className="h-5 w-5 fill-current" viewBox="0 0 24 24">
+                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
+                </svg>
+              </span>
+              <span>Swiggy</span>
+            </Link>
+            <div className="flex items-center gap-2 overflow-x-auto text-sm">
+              <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/">Discover</Link>
+              <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/cart">Cart</Link>
+              {user?.role === "CUSTOMER" && (
+                <>
+                  <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/join-group">Join group</Link>
+                  <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/schedule">Meal planner</Link>
+                </>
+              )}
+              {user?.role === "PARTNER" && (
+                <>
+                  <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/partner/menu">Manage menu</Link>
+                  <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/partner/schedule">Upcoming schedule</Link>
+                </>
+              )}
+              {user ? (
+                <>
+                  <span className="hidden max-w-36 truncate text-slate-600 sm:inline">Hi, {user.name}</span>
+                  <Button className="min-h-10 px-3 py-1 text-sm" onClick={logout}>Sign out</Button>
+                </>
+              ) : (
+                <>
+                  <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/login">Sign in</Link>
+                  <Link className="min-h-11 whitespace-nowrap px-2 py-3 font-medium hover:text-brand" to="/signup">Sign up</Link>
+                </>
+              )}
+            </div>
+          </nav>
+        </header>
+      )}
       <Outlet context={{ authChecked }} />
       <ToastContainer autoClose={3500} position="bottom-right" />
     </div>
