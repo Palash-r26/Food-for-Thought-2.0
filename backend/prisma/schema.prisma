@@ -118,14 +118,20 @@ model MenuItem {
 }
 
 model GroupCart {
-  id        String             @id @default(cuid())
-  code      String             @unique
-  vendorId  String
-  addressId String?
-  hostId    String
-  status    String             @default("OPEN")
-  members   GroupCartMember[]
-  items     GroupCartItem[]
+  id           String            @id @default(cuid())
+  code         String            @unique
+  name         String            @default("Group Order")
+  vendorId     String
+  addressId    String?
+  contactPhone String?
+  hostId       String
+  status       String            @default("OPEN")
+  splitMode    SplitMode         @default(BY_ITEMS)
+  tipPaise     Int               @default(0)
+  expiresAt    DateTime?
+  updatedAt    DateTime          @default(now()) @updatedAt
+  members      GroupCartMember[]
+  items        GroupCartItem[]
 }
 
 model GroupCartMember {
@@ -143,6 +149,7 @@ model GroupCartItem {
   menuItemId     String
   qty            Int
   unitPricePaise Int
+  notes          String?
   groupCart      GroupCart @relation(fields: [groupCartId], references: [id])
 
   @@index([groupCartId])
@@ -176,12 +183,16 @@ model OrderItem {
 }
 
 model PaymentShare {
-  id          String @id @default(cuid())
-  orderId     String
-  userId      String
-  amountPaise Int
-  status      String @default("PAID_SIMULATED")
-  order       Order  @relation(fields: [orderId], references: [id])
+  id             String    @id @default(cuid())
+  orderId        String
+  userId         String
+  amountPaise    Int
+  status         String    @default("PENDING")
+  idempotencyKey String?   @unique
+  paidByUserId   String?
+  paidAt         DateTime?
+  remindedAt     DateTime?
+  order          Order     @relation(fields: [orderId], references: [id])
 
   @@unique([orderId, userId])
 }

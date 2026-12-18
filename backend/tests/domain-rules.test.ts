@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeShares } from "../src/lib/split.js";
+import {
+  calculateSplitByItems,
+  calculateSplitEqually,
+  computeShares,
+} from "../src/lib/split.js";
 import { canEditMeal, cancelQuote } from "../src/lib/scheduling.js";
 
 describe("computeShares", () => {
@@ -56,6 +60,28 @@ describe("computeShares", () => {
     expect(() => computeShares(items, [], "EQUAL")).toThrow(
       "A split requires at least one member.",
     );
+  });
+
+  it("allocates proportional charges and assigns remainder paise to host", () => {
+    const shares = calculateSplitByItems(
+      items,
+      ["p1", "p2", "p3"],
+      { taxPaise: 1500, deliveryFeePaise: 2000, tipPaise: 100 },
+      "p1",
+    );
+    expect(shares.reduce((sum, s) => sum + s.amountPaise, 0)).toBe(33600);
+    expect(
+      calculateSplitEqually(
+        [{ addedById: "p1", qty: 1, unitPricePaise: 100 }],
+        ["p1", "p2", "p3"],
+        {},
+        "p2",
+      ),
+    ).toEqual([
+      { userId: "p1", amountPaise: 33 },
+      { userId: "p2", amountPaise: 34 },
+      { userId: "p3", amountPaise: 33 },
+    ]);
   });
 });
 

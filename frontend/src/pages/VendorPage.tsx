@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import { apiClient } from "../api/client";
@@ -22,10 +22,34 @@ type MenuResponse = { vendor: Vendor; items: MenuItem[] };
 
 export function VendorPage() {
   const { vendorId } = useParams();
+  const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
   const cartVendorId = useSelector((state: RootState) => state.cart.vendorId);
+  const user = useSelector((state: RootState) => state.auth.user);
   const [data, setData] = useState<MenuResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [startingGroup, setStartingGroup] = useState(false);
+
+  async function startGroupOrder() {
+    if (!data) return;
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+    setStartingGroup(true);
+    try {
+      const created = await apiClient<{ id: string; code: string }>("/group-carts", {
+        method: "POST",
+        body: JSON.stringify({ vendorId: data.vendor.id }),
+      });
+      toast.success(`Group cart created! Invite code: ${created.code}`);
+      navigate(`/group-carts/${created.id}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not start group order.");
+    } finally {
+      setStartingGroup(false);
+    }
+  }
 
   useEffect(() => {
     if (!vendorId) return;
@@ -82,7 +106,16 @@ export function VendorPage() {
           <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{data.vendor.type}</p>
           <h1 className="mt-1 text-3xl font-bold">{data.vendor.name}</h1>
         </div>
-        {data.vendor.verified && <TrustBadge />}
+        <div className="flex flex-wrap items-center gap-3">
+          {data.vendor.verified && <TrustBadge />}
+          <Button
+            className="bg-ink hover:bg-slate-800"
+            disabled={startingGroup}
+            onClick={() => void startGroupOrder()}
+          >
+            {startingGroup ? "Starting..." : "Start Group Order"}
+          </Button>
+        </div>
       </div>
       <div className="mt-6 space-y-3">
         {data.items.length === 0 ? (

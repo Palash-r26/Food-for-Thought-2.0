@@ -1,5 +1,5 @@
 import { Router } from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { requireAuth } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import { loginSchema, registerSchema } from "./auth.schemas.js";
@@ -14,7 +14,8 @@ import {
 const loginRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
-  keyGenerator: (req) => `${req.ip ?? "unknown"}:${String(req.body?.email ?? "").trim().toLowerCase()}`,
+  keyGenerator: (req) =>
+    `${ipKeyGenerator(req.ip ?? "127.0.0.1")}:${String(req.body?.email ?? "").trim().toLowerCase()}`,
   standardHeaders: "draft-8",
   legacyHeaders: false,
 });

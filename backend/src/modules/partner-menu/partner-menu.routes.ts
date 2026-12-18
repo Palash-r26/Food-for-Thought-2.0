@@ -1,6 +1,6 @@
 import { Role } from "@prisma/client";
 import { Router, type RequestHandler } from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import multer from "multer";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 import { AppError } from "../../middleware/error.js";
@@ -20,7 +20,7 @@ import {
 const imageUploadRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 20,
-  keyGenerator: (req) => req.auth?.userId ?? req.ip ?? "unknown",
+  keyGenerator: (req) => req.auth?.userId ?? ipKeyGenerator(req.ip ?? "127.0.0.1"),
   standardHeaders: "draft-8",
   legacyHeaders: false,
 });
