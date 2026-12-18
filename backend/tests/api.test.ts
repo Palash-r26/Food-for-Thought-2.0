@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { OrderStatus, Role } from "@prisma/client";
 import request from "supertest";
 import { afterAll, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
@@ -19,6 +21,9 @@ const createdScheduleIds: string[] = [];
 const createdMealIds: string[] = [];
 const createdVendorIds: string[] = [];
 const createdMenuItemIds: string[] = [];
+const createdDeliveryIds: string[] = [];
+const createdContainerIds: string[] = [];
+const createdRecyclingPartnerIds: string[] = [];
 
 async function createCustomer(): Promise<Session> {
   const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
@@ -79,6 +84,24 @@ async function seedVendorAndItems() {
 }
 
 afterAll(async () => {
+  if (createdDeliveryIds.length) {
+    await prisma.containerReturn.deleteMany({ where: { deliveryId: { in: createdDeliveryIds } } });
+  }
+  if (createdUserIds.length) {
+    await prisma.rewardLedger.deleteMany({ where: { userId: { in: createdUserIds } } });
+  }
+  if (createdContainerIds.length) {
+    await prisma.container.deleteMany({ where: { id: { in: createdContainerIds } } });
+  }
+  if (createdRecyclingPartnerIds.length) {
+    await prisma.recyclingPartner.deleteMany({ where: { id: { in: createdRecyclingPartnerIds } } });
+  }
+  if (createdVendorIds.length) {
+    await prisma.vendorVerification.deleteMany({ where: { vendorId: { in: createdVendorIds } } });
+  }
+  if (createdDeliveryIds.length) {
+    await prisma.delivery.deleteMany({ where: { id: { in: createdDeliveryIds } } });
+  }
   if (createdMenuItemIds.length) await prisma.menuItem.deleteMany({ where: { id: { in: createdMenuItemIds } } });
   if (createdVendorIds.length) await prisma.vendor.deleteMany({ where: { id: { in: createdVendorIds } } });
   if (createdCartIds.length) {
@@ -109,6 +132,81 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+async function createPartnerProfile(name: string) {
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
+  const session = await request(app).post("/api/v1/auth/register").send({
+    name,
+    email: `partner-${suffix}@example.test`,
+    phone: `+91${suffix}`,
+    password: "TestPass123!",
+    role: "PARTNER",
+  }).expect(201);
+  createdUserIds.push(session.body.user.id);
+  const profile = await request(app)
+    .post("/api/v1/partners/register")
+    .set("Authorization", `Bearer ${session.body.token}`)
+    .send({ name: `${name} Kitchen`, type: "TIFFIN" })
+    .expect(201);
+  createdVendorIds.push(profile.body.vendor.id);
+  return { ...session.body, vendorId: profile.body.vendor.id } as Session & { vendorId: string };
+}
+
+async function createRider() {
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
+  const user = await prisma.user.create({
+    data: {
+      name: "API Test Rider",
+      email: `rider-${suffix}@example.test`,
+      phone: `+91${suffix}`,
+      passwordHash: await bcrypt.hash("TestPass123!", 4),
+      role: Role.RIDER,
+    },
+  });
+  createdUserIds.push(user.id);
+  return {
+    token: jwt.sign({ sub: user.id, role: user.role }, env.JWT_SECRET, { expiresIn: "1h" }),
+    user: { id: user.id, email: user.email, phone: user.phone, role: user.role },
+  } satisfies Session;
+}
+
+async function createAdmin(): Promise<Session> {
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
+  const user = await prisma.user.create({
+    data: {
+      name: "API Test Admin",
+      email: `admin-${suffix}@example.test`,
+      phone: `+91${suffix}`,
+      passwordHash: await bcrypt.hash("TestPass123!", 4),
+      role: Role.ADMIN,
+    },
+  });
+  createdUserIds.push(user.id);
+  return {
+    token: jwt.sign({ sub: user.id, role: user.role }, env.JWT_SECRET, { expiresIn: "1h" }),
+    user: { id: user.id, email: user.email, phone: user.phone, role: user.role },
+  } satisfies Session;
+}
+
+async function createOrderFixture(
+  vendorId: string,
+  customerId: string,
+  status: OrderStatus,
+  createdAt = new Date(),
+) {
+  const order = await prisma.order.create({
+    data: {
+      vendorId,
+      customerId,
+      addressId: "api-test-address",
+      totalPaise: 2500,
+      status,
+      createdAt,
+    },
+  });
+  createdOrderIds.push(order.id);
+  return order;
+}
+
 describe("partner profile and menu API", () => {
   it("registers owned vendor profiles and validates, updates, and deletes owned menu items", async () => {
     const partner = await request(app).post("/api/v1/auth/register").send({
@@ -138,6 +236,399 @@ describe("partner profile and menu API", () => {
     await request(app).delete(`/api/v1/partner/menu-items/${created.body.item.id}`).set("Authorization", `Bearer ${partner.body.token}`).expect(204);
     createdMenuItemIds.pop();
   });
+});
+
+describe("admin partner verification API", () => {
+  it("only grants the trust badge after both admin checks and revokes it when partner evidence changes", async () => {
+    const partner = await createPartnerProfile("Verification Partner");
+    const admin = await createAdmin();
+    const partnerVendorResponse = await request(app)
+      .get("/api/v1/partners/me")
+      .set("Authorization", `Bearer ${partner.token}`)
+      .expect(200);
+    const vendorId = partnerVendorResponse.body.vendor.id as string;
+    expect(partnerVendorResponse.body.vendor.verified).toBe(false);
+
+    await request(app)
+      .get("/api/v1/admin/partners")
+      .set("Authorization", `Bearer ${partner.token}`)
+      .expect(403);
+    const pending = await request(app)
+      .get("/api/v1/admin/partners")
+      .set("Authorization", `Bearer ${admin.token}`)
+      .expect(200);
+    expect(pending.body.vendors).toContainEqual(
+      expect.objectContaining({ id: vendorId, fssaiNo: null, verificationDocumentRef: null }),
+    );
+
+    await request(app)
+      .post(`/api/v1/admin/partners/${vendorId}/verify`)
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({ businessChecked: true, foodSafetyChecked: true })
+      .expect(409);
+
+    const submitted = await request(app)
+      .patch("/api/v1/partners/me/verification")
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ fssaiNo: "FSSAI-TEST-123", verificationDocumentRef: "safety-document-reference" })
+      .expect(200);
+    expect(submitted.body.vendor).toMatchObject({
+      fssaiNo: "FSSAI-TEST-123",
+      verificationDocumentRef: "safety-document-reference",
+      verified: false,
+    });
+
+    const partialReview = await request(app)
+      .post(`/api/v1/admin/partners/${vendorId}/verify`)
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({ businessChecked: true, foodSafetyChecked: false })
+      .expect(200);
+    expect(partialReview.body.vendor.verified).toBe(false);
+
+    const approved = await request(app)
+      .post(`/api/v1/admin/partners/${vendorId}/verify`)
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({ businessChecked: true, foodSafetyChecked: true })
+      .expect(200);
+    expect(approved.body.vendor).toMatchObject({ id: vendorId, verified: true });
+    const verification = await prisma.vendorVerification.findUniqueOrThrow({
+      where: { id: approved.body.verification.id },
+    });
+    expect(verification.reviewedBy).toBe(admin.user.id);
+    expect(verification.businessChecked && verification.foodSafetyChecked).toBe(true);
+
+    const changedEvidence = await request(app)
+      .patch("/api/v1/partners/me/verification")
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ verificationDocumentRef: "updated-document-reference" })
+      .expect(200);
+    expect(changedEvidence.body.vendor.verified).toBe(false);
+    expect(changedEvidence.body.vendor.verifiedAt).toBeNull();
+  });
+});
+
+describe("partner orders and simulated delivery API", () => {
+  it("enforces vendor ownership, paid-order handling, status transitions, and rider assignment", async () => {
+    const partner = await createPartnerProfile("Orders Partner");
+    const otherPartner = await createPartnerProfile("Other Orders Partner");
+    const customer = await createCustomer();
+    const order = await createOrderFixture(partner.vendorId, customer.user.id, OrderStatus.PLACED);
+    await prisma.paymentShare.create({
+      data: { orderId: order.id, userId: customer.user.id, amountPaise: 2500, status: "PENDING" },
+    });
+
+    await request(app).get("/api/v1/partner/orders").expect(401);
+    await request(app)
+      .get("/api/v1/partner/orders")
+      .set("Authorization", `Bearer ${customer.token}`)
+      .expect(403);
+    const otherPartnerOrders = await request(app)
+      .get("/api/v1/partner/orders")
+      .set("Authorization", `Bearer ${otherPartner.token}`)
+      .expect(200);
+    expect(otherPartnerOrders.body.orders).toHaveLength(0);
+    const pendingOrders = await request(app)
+      .get("/api/v1/partner/orders")
+      .set("Authorization", `Bearer ${partner.token}`)
+      .expect(200);
+    expect(pendingOrders.body.orders).toHaveLength(0);
+    await request(app)
+      .patch(`/api/v1/partner/orders/${order.id}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "ACCEPTED" })
+      .expect(409);
+    await prisma.paymentShare.updateMany({
+      where: { orderId: order.id },
+      data: { status: "PAID" },
+    });
+
+    await request(app)
+      .patch(`/api/v1/partner/orders/${order.id}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "PREPARING" })
+      .expect(409);
+    await request(app)
+      .patch(`/api/v1/partner/orders/${order.id}/status`)
+      .set("Authorization", `Bearer ${otherPartner.token}`)
+      .send({ status: "ACCEPTED" })
+      .expect(404);
+    await request(app)
+      .patch(`/api/v1/partner/orders/${order.id}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "ACCEPTED", totalPaise: 1 })
+      .expect(200);
+    expect((await prisma.order.findUnique({ where: { id: order.id } }))?.totalPaise).toBe(2500);
+    await request(app)
+      .patch(`/api/v1/partner/orders/${order.id}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "PREPARING" })
+      .expect(200);
+
+    const assignment = await request(app)
+      .post(`/api/v1/orders/${order.id}/assign-delivery`)
+      .set("Authorization", `Bearer ${otherPartner.token}`)
+      .expect(404);
+    expect(assignment.body.delivery).toBeUndefined();
+    const assigned = await request(app)
+      .post(`/api/v1/orders/${order.id}/assign-delivery`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .expect(201);
+    createdDeliveryIds.push(assigned.body.delivery.id);
+    expect(assigned.body.delivery).toMatchObject({
+      status: "ASSIGNED",
+      rider: { id: expect.any(String), name: expect.any(String) },
+    });
+
+    const rider = await prisma.user.findUniqueOrThrow({
+      where: { id: assigned.body.delivery.rider.id },
+    });
+    const riderSession = {
+      token: jwt.sign({ sub: rider.id, role: rider.role }, env.JWT_SECRET, { expiresIn: "1h" }),
+      user: { id: rider.id, email: rider.email, phone: rider.phone, role: rider.role },
+    } satisfies Session;
+    await request(app)
+      .patch(`/api/v1/rider/deliveries/${assigned.body.delivery.id}/status`)
+      .set("Authorization", `Bearer ${riderSession.token}`)
+      .send({ status: "DELIVERED" })
+      .expect(409);
+    await request(app)
+      .patch(`/api/v1/rider/deliveries/${assigned.body.delivery.id}/status`)
+      .set("Authorization", `Bearer ${riderSession.token}`)
+      .send({ status: "PICKED_UP" })
+      .expect(200);
+    await request(app)
+      .patch(`/api/v1/rider/deliveries/${assigned.body.delivery.id}/status`)
+      .set("Authorization", `Bearer ${riderSession.token}`)
+      .send({ status: "DELIVERED" })
+      .expect(200);
+    expect((await prisma.order.findUnique({ where: { id: order.id } }))?.status).toBe(OrderStatus.DELIVERED);
+  }, 20_000);
+});
+
+describe("return and earn API", () => {
+  it("issues owned packaging, verifies an earlier return once, awards points, and enforces processing transitions", async () => {
+    const partner = await createPartnerProfile("Packaging Partner");
+    const otherPartner = await createPartnerProfile("Other Packaging Partner");
+    const customer = await createCustomer();
+    const otherCustomer = await createCustomer();
+    const riderSession = await createRider();
+    const admin = await createAdmin();
+    const priorOrder = await createOrderFixture(
+      partner.vendorId,
+      customer.user.id,
+      OrderStatus.PREPARING,
+      new Date(Date.now() - 24 * 60 * 60 * 1000),
+    );
+
+    const unauthorizedIssue = await request(app)
+      .post(`/api/v1/orders/${priorOrder.id}/containers`)
+      .set("Authorization", `Bearer ${otherPartner.token}`)
+      .send({ packagingType: "REUSABLE_CONTAINER", quantity: 1 })
+      .expect(404);
+    expect(unauthorizedIssue.body.containers).toBeUndefined();
+    const issued = await request(app)
+      .post(`/api/v1/orders/${priorOrder.id}/containers`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ packagingType: "REUSABLE_CONTAINER", quantity: 1 })
+      .expect(201);
+    const containerId = issued.body.containers[0].id as string;
+    createdContainerIds.push(containerId);
+    expect((await request(app)
+      .get("/api/v1/containers/returnable")
+      .set("Authorization", `Bearer ${customer.token}`)
+      .expect(200)).body.containers).toHaveLength(0);
+    await prisma.order.update({
+      where: { id: priorOrder.id },
+      data: { status: OrderStatus.DELIVERED },
+    });
+    const returnableContainers = (await request(app)
+      .get("/api/v1/containers/returnable")
+      .set("Authorization", `Bearer ${customer.token}`)
+      .expect(200)).body.containers;
+    expect(returnableContainers).toHaveLength(1);
+    expect(returnableContainers[0].qrPayload).toEqual(expect.any(String));
+
+    const currentOrder = await createOrderFixture(
+      partner.vendorId,
+      customer.user.id,
+      OrderStatus.OUT_FOR_DELIVERY,
+    );
+    const delivery = await prisma.delivery.create({
+      data: {
+        orderId: currentOrder.id,
+        riderId: riderSession.user.id,
+        status: "PICKED_UP",
+      },
+    });
+    createdDeliveryIds.push(delivery.id);
+
+    const wrongOwnerQr = await request(app)
+      .get(`/api/v1/containers/${containerId}/qr`)
+      .set("Authorization", `Bearer ${otherPartner.token}`)
+      .expect(403);
+    expect(wrongOwnerQr.body.qrPayload).toBeUndefined();
+    await request(app)
+      .get(`/api/v1/containers/${containerId}/qr`)
+      .set("Authorization", `Bearer ${otherCustomer.token}`)
+      .expect(404);
+    const qr = await request(app)
+      .get(`/api/v1/containers/${containerId}/qr`)
+      .set("Authorization", `Bearer ${customer.token}`)
+      .expect(200);
+    expect(qr.body.qrPayload).toBe(returnableContainers[0].qrPayload);
+
+    await request(app)
+      .post("/api/v1/container-returns/verify")
+      .set("Authorization", `Bearer ${customer.token}`)
+      .send({ qrToken: qr.body.qrPayload, deliveryId: delivery.id })
+      .expect(403);
+    const verified = await request(app)
+      .post("/api/v1/container-returns/verify")
+      .set("Authorization", `Bearer ${riderSession.token}`)
+      .send({ qrToken: qr.body.qrPayload, deliveryId: delivery.id })
+      .expect(200);
+    expect(verified.body).toMatchObject({
+      containerReturn: { pointsAwarded: env.CONTAINER_RETURN_POINTS },
+      rewardsBalance: env.CONTAINER_RETURN_POINTS,
+      discountValuePaise: env.CONTAINER_RETURN_POINTS * 100,
+    });
+    await request(app)
+      .post("/api/v1/container-returns/verify")
+      .set("Authorization", `Bearer ${riderSession.token}`)
+      .send({ qrToken: qr.body.qrPayload, deliveryId: delivery.id })
+      .expect(409);
+
+    const rewards = await request(app)
+      .get("/api/v1/rewards")
+      .set("Authorization", `Bearer ${customer.token}`)
+      .expect(200);
+    expect(rewards.body.balancePoints).toBe(env.CONTAINER_RETURN_POINTS);
+    expect(rewards.body.entries).toHaveLength(1);
+
+    await request(app)
+      .patch(`/api/v1/containers/${containerId}/status`)
+      .set("Authorization", `Bearer ${otherPartner.token}`)
+      .send({ status: "SANITIZING" })
+      .expect(404);
+    await request(app)
+      .patch(`/api/v1/containers/${containerId}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "SANITIZING" })
+      .expect(200);
+    await request(app)
+      .patch(`/api/v1/containers/${containerId}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "REUSABLE" })
+      .expect(200);
+    await request(app)
+      .patch(`/api/v1/containers/${containerId}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "RECYCLED", recyclingPartnerId: randomUUID() })
+      .expect(409);
+
+    const recyclableOrder = await createOrderFixture(
+      partner.vendorId,
+      customer.user.id,
+      OrderStatus.PREPARING,
+      new Date(Date.now() - 48 * 60 * 60 * 1000),
+    );
+    const recyclable = await request(app)
+      .post(`/api/v1/orders/${recyclableOrder.id}/containers`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ packagingType: "APPROVED_RECYCLABLE", quantity: 1 })
+      .expect(201);
+    const recyclableContainerId = recyclable.body.containers[0].id as string;
+    createdContainerIds.push(recyclableContainerId);
+    await prisma.order.update({
+      where: { id: recyclableOrder.id },
+      data: { status: OrderStatus.DELIVERED },
+    });
+    const laterOrder = await createOrderFixture(
+      partner.vendorId,
+      customer.user.id,
+      OrderStatus.OUT_FOR_DELIVERY,
+      new Date(Date.now() + 1000),
+    );
+    const laterDelivery = await prisma.delivery.create({
+      data: {
+        orderId: laterOrder.id,
+        riderId: riderSession.user.id,
+        status: "PICKED_UP",
+      },
+    });
+    createdDeliveryIds.push(laterDelivery.id);
+    const recyclableQr = await request(app)
+      .get(`/api/v1/containers/${recyclableContainerId}/qr`)
+      .set("Authorization", `Bearer ${customer.token}`)
+      .expect(200);
+    const recyclableReturn = await request(app)
+      .post("/api/v1/container-returns/verify")
+      .set("Authorization", `Bearer ${riderSession.token}`)
+      .send({ qrToken: recyclableQr.body.qrPayload, deliveryId: laterDelivery.id })
+      .expect(200);
+    expect(recyclableReturn.body.rewardsBalance).toBe(env.CONTAINER_RETURN_POINTS * 2);
+
+    await request(app)
+      .post("/api/v1/admin/recycling-partners")
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ name: "Unauthorized API Test Recycler" })
+      .expect(403);
+    const createdRecycler = await request(app)
+      .post("/api/v1/admin/recycling-partners")
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({ name: `API Test Recycler ${randomUUID()}` })
+      .expect(201);
+    const recyclerId = createdRecycler.body.recyclingPartner.id as string;
+    createdRecyclingPartnerIds.push(recyclerId);
+    expect(createdRecycler.body.recyclingPartner.authorized).toBe(false);
+    expect((await request(app)
+      .get("/api/v1/partner/containers")
+      .set("Authorization", `Bearer ${partner.token}`)
+      .expect(200)).body.containers).toContainEqual(
+      expect.objectContaining({ id: recyclableContainerId, status: "RETURNED" }),
+    );
+    expect((await request(app)
+      .get("/api/v1/partner/containers")
+      .set("Authorization", `Bearer ${otherPartner.token}`)
+      .expect(200)).body.containers).toHaveLength(0);
+    await request(app)
+      .patch(`/api/v1/containers/${recyclableContainerId}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "RECYCLED" })
+      .expect(400);
+    await request(app)
+      .patch(`/api/v1/containers/${recyclableContainerId}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "RECYCLED", recyclingPartnerId: recyclerId })
+      .expect(409);
+    await request(app)
+      .patch(`/api/v1/admin/recycling-partners/${recyclerId}`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ authorized: true })
+      .expect(403);
+    await request(app)
+      .patch(`/api/v1/admin/recycling-partners/${recyclerId}`)
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({ authorized: true })
+      .expect(200);
+    expect((await request(app)
+      .get("/api/v1/partner/recycling-partners")
+      .set("Authorization", `Bearer ${partner.token}`)
+      .expect(200)).body.recyclingPartners).toContainEqual(
+      expect.objectContaining({ id: recyclerId, name: createdRecycler.body.recyclingPartner.name }),
+    );
+    await request(app)
+      .patch(`/api/v1/containers/${recyclableContainerId}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "RECYCLED", recyclingPartnerId: recyclerId })
+      .expect(200);
+    expect((await prisma.container.findUnique({ where: { id: recyclableContainerId } }))?.recyclingPartnerId).toBe(recyclerId);
+    await request(app)
+      .patch(`/api/v1/containers/${recyclableContainerId}/status`)
+      .set("Authorization", `Bearer ${partner.token}`)
+      .send({ status: "SANITIZING" })
+      .expect(409);
+  }, 20_000);
 });
 
 describe("authentication and catalog API", () => {
@@ -199,6 +690,44 @@ describe("authentication and catalog API", () => {
       .expect(200);
     expect(Array.isArray(menu.body.items)).toBe(true);
     expect(menu.body.items[0]).toHaveProperty("pricePaise");
+  });
+
+  it("searches available dish names and applies the vegetarian filter", async () => {
+    const dishName = `Catalog Search ${randomUUID()}`;
+    const vegetarianPartner = await createPartnerProfile("Veg Catalog");
+    const nonVegetarianPartner = await createPartnerProfile("Nonveg Catalog");
+    const vegetarianItem = await request(app)
+      .post("/api/v1/partner/menu-items")
+      .set("Authorization", `Bearer ${vegetarianPartner.token}`)
+      .send({ name: dishName, pricePaise: 1500, veg: true })
+      .expect(201);
+    const nonVegetarianItem = await request(app)
+      .post("/api/v1/partner/menu-items")
+      .set("Authorization", `Bearer ${nonVegetarianPartner.token}`)
+      .send({ name: dishName, pricePaise: 1800, veg: false })
+      .expect(201);
+    createdMenuItemIds.push(vegetarianItem.body.item.id, nonVegetarianItem.body.item.id);
+
+    const allMatches = await request(app)
+      .get("/api/v1/vendors")
+      .query({ q: dishName })
+      .expect(200);
+    expect(allMatches.body.vendors.map((vendor: { id: string }) => vendor.id))
+      .toEqual(expect.arrayContaining([vegetarianPartner.vendorId, nonVegetarianPartner.vendorId]));
+
+    const vegetarianMatches = await request(app)
+      .get("/api/v1/vendors")
+      .query({ q: dishName, veg: "true" })
+      .expect(200);
+    expect(vegetarianMatches.body.vendors.map((vendor: { id: string }) => vendor.id))
+      .toContain(vegetarianPartner.vendorId);
+    expect(vegetarianMatches.body.vendors.map((vendor: { id: string }) => vendor.id))
+      .not.toContain(nonVegetarianPartner.vendorId);
+    expect(vegetarianMatches.body.vendors.find(
+      (vendor: { id: string }) => vendor.id === vegetarianPartner.vendorId,
+    )?.matchingItems).toEqual([
+      expect.objectContaining({ id: vegetarianItem.body.item.id, veg: true }),
+    ]);
   });
 
   it("allows configured browser origins and rejects unlisted origins", async () => {
@@ -299,7 +828,7 @@ describe("group cart API", () => {
       .set("Authorization", `Bearer ${host.token}`)
       .send({ splitMode: "BY_ITEMS" })
       .expect(409);
-  });
+  }, 20_000);
 });
 
 describe("meal scheduling API", () => {

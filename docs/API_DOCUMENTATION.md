@@ -16,7 +16,7 @@ Status codes: 400 validation, 401 unauthenticated, 403 wrong role, 404 not found
 | GET | /me | current user |
 
 ## Catalog
-| GET | /vendors?type=&q=&verified= (Public) | list with trust badge flag |
+| GET | /vendors?type=&q=&verified=&veg= (Public) | filter kitchens by type, name/dish name, verification, or available vegetarian items; dish-name searches include up to three `matchingItems` per kitchen |
 | GET | /vendors/:id/menu (Public) | menu items |
 
 ## R1 Group cart
@@ -45,30 +45,42 @@ Example checkout response:
 | PATCH | /partner/scheduled-meals/:id/prep | `{prepStatus}` |
 
 ## Implementation status
-Authentication, catalog, group-cart, scheduling, partner profile registration, partner menu CRUD, and partner menu-photo endpoints above are implemented. The schedule lookup endpoint is an implementation addition needed by the planner. Order administration, delivery matching, R4 packaging and rewards, and Swiggy MCP integration remain planned and are not available as API routes yet.
+Authentication, catalog, group-cart, scheduling, partner profile registration, partner menu CRUD, partner orders, simulated delivery assignment, packaging returns, QR verification, rewards, and recycling-partner authorization are implemented. Admin partner verification and Swiggy MCP integration remain planned.
 
 ## Separate media and cache services
 Cloudinary stores menu image files; PostgreSQL stores the `MenuItem.imageUrl` and `MenuItem.imagePublicId` metadata. Redis is an independent optional cache for vendor listings and menus (60-second TTL); it does not store image files or replace PostgreSQL.
 
 ## R3 Partners
 | GET | /partners/me | PARTNER; returns the authenticated partner's vendor profile or `null` |
-| POST | /partners/register | PARTNER; `{name,type:"MESS"|"TIFFIN",fssaiNo?}` creates one owned vendor profile |
+| POST | /partners/register | PARTNER; `{name,type:"MESS"|"TIFFIN",fssaiNo?,verificationDocumentRef?}` creates one owned vendor profile |
+| PATCH | /partners/me/verification | PARTNER; updates its own FSSAI number or food-safety document reference; changing evidence clears the existing trust badge |
 | GET | /partner/menu-items | PARTNER; lists the authenticated partner's menu |
 | POST | /partner/menu-items | PARTNER; `{name,pricePaise,veg,slot?,available?}`; integer paise price is server-validated |
 | PATCH | /partner/menu-items/:id | PARTNER; partial menu fields; only items owned by the authenticated partner |
 | DELETE | /partner/menu-items/:id | PARTNER; only items owned by the authenticated partner |
 | PUT | /partner/menu-items/:id/image | PARTNER; multipart field `image`, JPEG/PNG/WebP, maximum 5 MB; uploaded to Cloudinary and URL/public ID stored on MenuItem |
-| GET | /partner/orders | PARTNER |
-| PATCH | /partner/orders/:id/status | PARTNER |
-| POST | /orders/:id/assign-delivery | PARTNER; simulated rider match |
-| POST | /admin/partners/:id/verify | ADMIN, `{businessChecked,foodSafetyChecked}`; the badge is granted only if both are true |
+| GET | /partner/orders | PARTNER; only paid, non-cancelled orders for the authenticated partner's vendor |
+| PATCH | /partner/orders/:id/status | PARTNER; `{status}`; PLACED → ACCEPTED → PREPARING, cancellation allowed before delivery; server rejects invalid transitions and ignores client price fields |
+| POST | /orders/:id/assign-delivery | PARTNER; only the owning partner can assign a PREPARING order; selects an available seeded RIDER and sets the order OUT_FOR_DELIVERY |
+| GET | /rider/deliveries | RIDER; assigned active deliveries |
+| PATCH | /rider/deliveries/:deliveryId/status | RIDER; `{status:"PICKED_UP"|"DELIVERED"}`; assigned rider only, and delivery/order statuses advance together |
+| GET | /admin/partners | ADMIN; lists unverified mess/tiffin partners with FSSAI and document-reference details |
+| POST | /admin/partners/:id/verify | ADMIN, `{businessChecked,foodSafetyChecked}`; records reviewer/checklist and grants the trust badge only when both checks pass and FSSAI/document details are present |
 
 ## R4 Packaging
-| POST | /orders/:id/containers | issue containers (each gets a `qrToken`) |
-| GET | /containers/:id/qr | QR image payload |
-| POST | /container-returns/verify | RIDER, `{qrToken,deliveryId}`; awards points once per container (409 on a repeat scan) |
-| GET | /rewards | balance and ledger |
-| PATCH | /containers/:id/status | ADMIN or PARTNER, to SANITIZING, REUSABLE or RECYCLED |
+| POST | /orders/:id/containers | PARTNER; `{packagingType:"REUSABLE_CONTAINER"|"APPROVED_RECYCLABLE",quantity}`; only for the partner's PREPARING order; reusable stock is reissued with a rotated QR token when available |
+| GET | /containers/returnable | CUSTOMER; packaging from completed deliveries that remains eligible for return; includes each eligible container's `qrPayload` |
+| GET | /containers/:id/qr | CUSTOMER; returns `{qrPayload}` only for their own eligible packaging after its order is delivered |
+| POST | /container-returns/verify | RIDER, `{qrToken,deliveryId}`; assigned rider and PICKED_UP delivery required; only the same customer can return packaging from an earlier delivered order; repeat scans return 409 and do not award again |
+| GET | /rewards | CUSTOMER; points balance, rupee-equivalent value, configured points per return, and recent ledger entries |
+| GET | /partner/containers | PARTNER; returned packaging awaiting sanitation or recycling for its own vendor |
+| GET | /partner/recycling-partners | PARTNER; currently authorized recycling partners available for assignment |
+| GET | /admin/recycling-partners | ADMIN; list registered recycling partners and authorization state |
+| POST | /admin/recycling-partners | ADMIN; `{name}` creates an unauthorized registry entry |
+| PATCH | /admin/recycling-partners/:id | ADMIN; `{authorized:boolean}` authorizes or revokes a recycling partner |
+| PATCH | /containers/:id/status | Owning PARTNER or ADMIN; reusable path is RETURNED → SANITIZING → REUSABLE; recyclable path is RETURNED → RECYCLED and requires an authorized `recyclingPartnerId`; invalid transitions or unauthorized recyclers are rejected |
+
+`CONTAINER_RETURN_POINTS` configures points awarded per verified return (default `10`, as specified in `REQUIREMENTS.md`; one point is equivalent to ₹1). QR tokens are generated server-side and rotated when reusable stock is issued again.
 
 ## Swiggy MCP (optional)
 | GET | /swiggy/restaurants?q= | server calls the Swiggy Food MCP `search_restaurants` tool; falls back to the local catalog on error. Requires a connected Swiggy session. |

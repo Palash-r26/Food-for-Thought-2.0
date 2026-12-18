@@ -54,6 +54,11 @@ enum ContainerStatus {
   RECYCLED
 }
 
+enum PackagingType {
+  REUSABLE_CONTAINER
+  APPROVED_RECYCLABLE
+}
+
 model User {
   id           String         @id @default(cuid())
   name         String
@@ -87,6 +92,7 @@ model Vendor {
   verified      Boolean              @default(false)
   verifiedAt    DateTime?
   fssaiNo       String?
+  verificationDocumentRef String?
   menu          MenuItem[]
   verifications VendorVerification[]
   owner         User                 @relation(fields: [ownerId], references: [id])
@@ -237,16 +243,32 @@ model Delivery {
   riderId String?
   status  String @default("UNASSIGNED")
   order   Order  @relation(fields: [orderId], references: [id])
+
+  @@index([riderId, status])
 }
 
 model Container {
-  id         String          @id @default(cuid())
-  qrToken    String          @unique
-  vendorId   String
-  reusable   Boolean
-  status     ContainerStatus @default(WITH_CUSTOMER)
-  issuedToId String?
-  orderId    String?
+  id           String          @id @default(cuid())
+  qrToken      String          @unique
+  vendorId     String
+  reusable     Boolean
+  packagingType PackagingType?
+  status       ContainerStatus @default(WITH_CUSTOMER)
+  issuedToId   String?
+  orderId      String?
+  recyclingPartnerId String?
+  recyclingPartner RecyclingPartner? @relation(fields: [recyclingPartnerId], references: [id], onDelete: SetNull)
+
+  @@index([issuedToId, status])
+  @@index([recyclingPartnerId])
+}
+
+model RecyclingPartner {
+  id         String      @id @default(cuid())
+  name       String      @unique
+  authorized Boolean     @default(false)
+  createdAt  DateTime    @default(now())
+  containers Container[]
 }
 
 model ContainerReturn {
@@ -255,6 +277,8 @@ model ContainerReturn {
   deliveryId    String
   verifiedAt    DateTime @default(now())
   pointsAwarded Int
+
+  @@unique([containerId, deliveryId])
 }
 
 model RewardLedger {

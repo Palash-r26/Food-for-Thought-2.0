@@ -60,6 +60,10 @@ enum ContainerStatus {
   REUSABLE
   RECYCLED
 }
+enum PackagingType {
+  REUSABLE_CONTAINER
+  APPROVED_RECYCLABLE
+}
 
 model User {
   id String @id @default(cuid())
@@ -93,6 +97,7 @@ model Vendor {
   verified Boolean @default(false)          // trust badge
   verifiedAt DateTime?
   fssaiNo String?
+  verificationDocumentRef String?           // demo text reference to food-safety documents
   menu MenuItem[]
   verifications VendorVerification[]
   owner User @relation(fields: [ownerId], references: [id])
@@ -232,9 +237,21 @@ model Container {
   qrToken String @unique
   vendorId String
   reusable Boolean
+  packagingType PackagingType?               // null for legacy/unclassified stock
   status ContainerStatus @default(WITH_CUSTOMER)
   issuedToId String?
   orderId String?
+  recyclingPartnerId String?
+  recyclingPartner RecyclingPartner? @relation(fields: [recyclingPartnerId], references: [id], onDelete: SetNull)
+  @@index([issuedToId, status])
+  @@index([recyclingPartnerId])
+}
+model RecyclingPartner {
+  id String @id @default(cuid())
+  name String @unique
+  authorized Boolean @default(false)
+  createdAt DateTime @default(now())
+  containers Container[]
 }
 model ContainerReturn {
   id String @id @default(cuid())
@@ -242,6 +259,7 @@ model ContainerReturn {
   deliveryId String
   verifiedAt DateTime @default(now())
   pointsAwarded Int
+  @@unique([containerId, deliveryId])
 }
 model RewardLedger {
   id String @id @default(cuid())
@@ -257,6 +275,9 @@ model RewardLedger {
 ## Constraints worth keeping
 - `ScheduledMeal` unique on (schedule, date, slot): one meal per slot per day.
 - `PaymentShare` unique on (order, user): one share per person.
+- `ContainerReturn` unique on (container, delivery): a return cannot be recorded twice for the same delivery.
+- `Container.packagingType` is nullable for existing unclassified inventory; only explicitly classified reusable or approved-recyclable packaging is eligible for returns.
+- Only ADMIN users can manage the recycling-partner registry; a partner can mark recyclable packaging as recycled only by assigning an authorized registry entry.
 - The sum of `PaymentShare.amountPaise` must equal `Order.totalPaise - discountPaise`. This is asserted in a unit test and in the service in the same transaction.
 - Prices are snapshotted into cart and order items so later menu edits don't change old orders.
 

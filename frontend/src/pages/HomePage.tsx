@@ -1,21 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
+import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
   FiArrowLeft,
   FiArrowRight,
   FiCheckCircle,
-  FiChevronDown,
   FiMapPin,
   FiSearch,
   FiSmartphone,
-  FiStar,
 } from "react-icons/fi";
 import { MdBento, MdLunchDining, MdRestaurant, MdStorefront } from "react-icons/md";
 import { apiClient } from "../api/client";
-import type { AppDispatch, RootState } from "../app/store";
-import { clearSession } from "../features/auth/authSlice";
 import { EmptyState, Shimmer, TrustBadge } from "../components/ui";
 
 export type Vendor = {
@@ -26,6 +21,10 @@ export type Vendor = {
 };
 
 type VendorResponse = { vendors: Vendor[] };
+type HomeOutletContext = {
+  selectedAddress: string;
+  openAddressPicker: () => void;
+};
 
 const foodCategories = [
   {
@@ -81,77 +80,35 @@ const vendorCardMeta: Record<
   Vendor["type"],
   {
     image: string;
-    offer: string;
-    rating: string;
-    eta: string;
-    subtitle: string;
+    category: string;
+    description: string;
   }
 > = {
   RESTAURANT: {
     image: "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=700&q=80",
-    offer: "ITEMS AT ₹99",
-    rating: "4.4",
-    eta: "25–30 mins",
-    subtitle: "North Indian, Chinese, Fast Food",
+    category: "Restaurant",
+    description: "Browse the menu and choose a meal.",
   },
   MESS: {
     image: "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=700&q=80",
-    offer: "DAILY MEAL PLANS",
-    rating: "4.6",
-    eta: "Breakfast • Lunch • Dinner",
-    subtitle: "Campus Mess, Homestyle Thalis",
+    category: "Campus mess",
+    description: "Explore homestyle meals from this kitchen.",
   },
   TIFFIN: {
     image: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=700&q=80",
-    offer: "FREE DELIVERY",
-    rating: "4.5",
-    eta: "Subscription ready",
-    subtitle: "Fresh Tiffin, Healthy Bowls",
+    category: "Tiffin kitchen",
+    description: "Browse dishes from this tiffin partner.",
   },
 };
 
-const campusLocations = [
-  "Campus Residency, Mumbai",
-  "North Hostel Block, Mumbai",
-  "Academic Complex, Mumbai",
-  "Powai Student Hub, Mumbai",
-];
-
-const deliveryZones = [
-  "Order food in Campus Residency",
-  "Order food in North Hostel",
-  "Order food in Powai",
-  "Order food in Bandra",
-  "Order food in Andheri",
-  "Order food in Dadar",
-  "Order food in Pune Campus",
-  "Order food in Bangalore",
-  "Order food in Hyderabad",
-  "Order food in Delhi",
-  "Order food in Chennai",
-  "Order food in Kolkata",
-];
-
 export function HomePage() {
-  const dispatch = useDispatch<AppDispatch>();
-  const user = useSelector((state: RootState) => state.auth.user);
+  const { selectedAddress, openAddressPicker } = useOutletContext<HomeOutletContext>();
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const [campus, setCampus] = useState(campusLocations[0]);
   const [loading, setLoading] = useState(true);
   const categoryRowRef = useRef<HTMLDivElement>(null);
-
-  async function logout() {
-    try {
-      await apiClient("/auth/logout", { method: "POST" });
-    } catch {
-      // Clear local session state even if the cookie already expired.
-    }
-    dispatch(clearSession());
-    toast.info("You have signed out.");
-  }
 
   useEffect(() => {
     let active = true;
@@ -198,7 +155,7 @@ export function HomePage() {
 
   return (
     <div className="min-h-screen bg-white text-ink">
-      {/* Swiggy-Signature #FF5200 Hero */}
+      {/* Orange discovery hero */}
       <section className="relative overflow-hidden bg-[#FF5200] text-white">
         {/* Decorative Left & Right Food Images (Desktop) */}
         <img
@@ -214,60 +171,6 @@ export function HomePage() {
           src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=500&q=80"
         />
 
-        {/* Swiggy-style Hero Top Bar */}
-        <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 pt-6 text-sm font-bold">
-          <Link className="flex shrink-0 items-center gap-2.5 text-2xl font-extrabold tracking-tight text-white" to="/">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-[#FF5200] shadow-md">
-              <svg aria-hidden="true" className="h-6 w-6 fill-current" viewBox="0 0 24 24">
-                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
-              </svg>
-            </span>
-            <span>Swiggy</span>
-          </Link>
-
-          <nav aria-label="Main navigation" className="flex items-center gap-4 sm:gap-6">
-            <Link className="hidden hover:text-orange-100 md:inline" to="/cart">
-              Cart
-            </Link>
-            {user?.role === "PARTNER" ? (
-              <Link className="hidden hover:text-orange-100 sm:inline" to="/partner/menu">
-                Manage menu
-              </Link>
-            ) : (
-              <Link className="hidden hover:text-orange-100 sm:inline" to="/signup">
-                Partner with us
-              </Link>
-            )}
-            <a
-              href="#get-app"
-              className="hidden rounded-xl border border-white/70 px-4 py-2.5 transition hover:bg-white hover:text-[#FF5200] sm:inline-block"
-            >
-              Get the App
-            </a>
-            {user ? (
-              <div className="flex items-center gap-3">
-                <span className="hidden max-w-28 truncate text-orange-50 sm:inline">
-                  Hi, {user.name}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void logout()}
-                  className="rounded-xl bg-black px-5 py-2.5 text-white transition hover:bg-slate-900"
-                >
-                  Sign out
-                </button>
-              </div>
-            ) : (
-              <Link
-                to="/login"
-                className="rounded-xl bg-black px-5 py-2.5 text-white transition hover:bg-slate-900"
-              >
-                Sign in
-              </Link>
-            )}
-          </nav>
-        </header>
-
         {/* Hero Headline & Search */}
         <div className="relative z-10 mx-auto max-w-6xl px-4 pb-14 pt-10 sm:pb-16 sm:pt-12">
           <div className="mx-auto max-w-3xl text-center">
@@ -276,25 +179,15 @@ export function HomePage() {
             </h1>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <div className="relative flex min-h-14 items-center gap-2 rounded-2xl bg-white px-4 text-ink shadow-xl sm:w-72">
+              <button
+                aria-label={`Change delivery address: ${selectedAddress}`}
+                className="relative flex min-h-14 items-center gap-2 rounded-2xl bg-white px-4 text-left text-ink shadow-xl transition hover:bg-orange-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-200 sm:w-72"
+                onClick={openAddressPicker}
+                type="button"
+              >
                 <FiMapPin className="shrink-0 text-xl text-[#FF5200]" aria-hidden="true" />
-                <label className="sr-only" htmlFor="campus-select">
-                  Enter your delivery location
-                </label>
-                <select
-                  id="campus-select"
-                  className="w-full appearance-none bg-transparent pr-6 text-sm font-bold focus:outline-none"
-                  value={campus}
-                  onChange={(event) => setCampus(event.target.value)}
-                >
-                  {campusLocations.map((loc) => (
-                    <option key={loc} value={loc}>
-                      {loc}
-                    </option>
-                  ))}
-                </select>
-                <FiChevronDown className="pointer-events-none absolute right-4 text-slate-500" aria-hidden="true" />
-              </div>
+                <span className="truncate text-sm font-bold">{selectedAddress}</span>
+              </button>
 
               <div className="flex min-h-14 flex-1 items-center gap-3 rounded-2xl bg-white px-5 text-ink shadow-xl">
                 <label className="sr-only" htmlFor="vendor-search">
@@ -312,7 +205,7 @@ export function HomePage() {
             </div>
           </div>
 
-          {/* 3 Swiggy Service Bento Cards */}
+          {/* Featured ways to order */}
           <div className="mt-10 grid gap-5 md:grid-cols-3">
             <button
               type="button"
@@ -327,7 +220,7 @@ export function HomePage() {
                   From Restaurants
                 </p>
                 <span className="mt-3 inline-block rounded-full bg-orange-50 px-3 py-1 text-xs font-extrabold text-[#FF5200]">
-                  UP TO 60% OFF
+                  Browse restaurants
                 </span>
               </div>
               <img
@@ -352,7 +245,7 @@ export function HomePage() {
                   Instant Split Pay
                 </p>
                 <span className="mt-3 inline-block rounded-full bg-orange-50 px-3 py-1 text-xs font-extrabold text-[#FF5200]">
-                  ORDER TOGETHER
+                  Split a group order
                 </span>
               </div>
               <img
@@ -377,7 +270,7 @@ export function HomePage() {
                   Mess &amp; Tiffin
                 </p>
                 <span className="mt-3 inline-block rounded-full bg-orange-50 px-3 py-1 text-xs font-extrabold text-[#FF5200]">
-                  FLEXIBLE SLOTS
+                  Plan a meal
                 </span>
               </div>
               <img
@@ -456,7 +349,7 @@ export function HomePage() {
               Discover best restaurants &amp; campus messes
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Delivering to <span className="font-semibold text-ink">{campus}</span>
+              Delivering to <span className="font-semibold text-ink">{selectedAddress}</span>
               {query && (
                 <>
                   {" · "}
@@ -539,7 +432,7 @@ export function HomePage() {
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
                     <span className="absolute bottom-3 left-3 text-base font-extrabold tracking-tight text-white">
-                      {meta.offer}
+                      {meta.category}
                     </span>
                     {vendor.verified && (
                       <div className="absolute right-3 top-3">
@@ -552,16 +445,8 @@ export function HomePage() {
                     <h3 className="truncate text-lg font-extrabold text-ink group-hover:text-[#FF5200]">
                       {vendor.name}
                     </h3>
-                    <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-ink">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[11px] text-white">
-                        <FiStar className="fill-current" aria-hidden="true" />
-                      </span>
-                      <span>{meta.rating}</span>
-                      <span className="text-slate-400">•</span>
-                      <span>{meta.eta}</span>
-                    </div>
                     <p className="mt-1 truncate text-sm text-slate-500">
-                      {meta.subtitle}
+                      {meta.description}
                     </p>
                   </div>
                 </Link>
@@ -571,18 +456,18 @@ export function HomePage() {
         )}
       </section>
 
-      {/* Swiggy-style Dark "Get the App" Banner */}
-      <section className="mt-16 bg-[#111319] px-4 py-12 text-white" id="get-app">
+      {/* App features */}
+      <section className="mt-16 bg-[#111319] px-4 py-12 text-white" id="meal-planning">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-8 md:flex-row">
           <div className="max-w-lg">
             <span className="text-xs font-extrabold uppercase tracking-widest text-[#FF5200]">
-              Food for Thought App
+              Food for Thought
             </span>
             <h2 className="mt-2 text-3xl font-extrabold sm:text-4xl">
-              Get the Food for Thought App now!
+              Plan and order in one place.
             </h2>
             <p className="mt-3 text-slate-300">
-              For the fastest campus deliveries, live group-cart splits, and daily meal reminders.
+              Browse local kitchens, plan meals, and place group orders from one place.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
@@ -610,38 +495,16 @@ export function HomePage() {
             <div>
               <p className="text-lg font-extrabold">Scan or order online</p>
               <p className="mt-1 max-w-44 text-xs text-slate-400">
-                Available across hostels, messes, and campus restaurants.
+                Explore restaurants, campus messes, and tiffin kitchens.
               </p>
-              <span className="mt-3 inline-block rounded-lg bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
-                LIVE ON CAMPUS
-              </span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Cities / Zones Grid */}
-      <section className="mx-auto max-w-6xl px-4 py-12">
-        <h2 className="text-2xl font-extrabold tracking-tight">
-          Cities &amp; campuses with food delivery
-        </h2>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {deliveryZones.map((zone) => (
-            <button
-              key={zone}
-              type="button"
-              onClick={() => document.getElementById("vendors")?.scrollIntoView({ behavior: "smooth" })}
-              className="rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:text-ink"
-            >
-              {zone}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Swiggy-style Footer */}
+      {/* Footer */}
       <footer className="bg-[#F0F0F5] px-4 py-12 text-ink">
-        <div className="mx-auto grid max-w-6xl gap-8 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mx-auto grid max-w-6xl gap-8 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <p className="text-xl font-extrabold text-[#FF5200]">Food for Thought</p>
             <p className="mt-2 text-sm text-slate-600">
@@ -668,15 +531,6 @@ export function HomePage() {
             </ul>
           </div>
 
-          <div>
-            <h3 className="text-sm font-extrabold uppercase tracking-wider">Available in</h3>
-            <ul className="mt-3 space-y-2 text-sm text-slate-600">
-              <li>Mumbai Campus</li>
-              <li>Pune</li>
-              <li>Bangalore</li>
-              <li>Delhi NCR</li>
-            </ul>
-          </div>
         </div>
       </footer>
     </div>

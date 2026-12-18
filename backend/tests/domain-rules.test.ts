@@ -5,6 +5,12 @@ import {
   computeShares,
 } from "../src/lib/split.js";
 import { canEditMeal, cancelQuote } from "../src/lib/scheduling.js";
+import { ContainerStatus, OrderStatus, PackagingType } from "@prisma/client";
+import {
+  canPartnerTransitionOrder,
+  canTransitionContainer,
+  canTransitionDelivery,
+} from "../src/lib/fulfillment.js";
 
 describe("computeShares", () => {
   const items = [
@@ -119,6 +125,43 @@ describe("cancelQuote", () => {
       feePaise: 0,
       refundPaise: 10000,
       policyRule: expect.any(String),
+    });
+  });
+
+  describe("fulfillment state transitions", () => {
+    it("only lets partners advance or cancel undelivered paid orders", () => {
+      expect(canPartnerTransitionOrder(OrderStatus.PLACED, OrderStatus.ACCEPTED)).toBe(true);
+      expect(canPartnerTransitionOrder(OrderStatus.PLACED, OrderStatus.PREPARING)).toBe(false);
+      expect(canPartnerTransitionOrder(OrderStatus.PREPARING, OrderStatus.DELIVERED)).toBe(false);
+    });
+
+    it("requires delivery transitions to happen in sequence", () => {
+      expect(canTransitionDelivery("ASSIGNED", "PICKED_UP")).toBe(true);
+      expect(canTransitionDelivery("ASSIGNED", "DELIVERED")).toBe(false);
+      expect(canTransitionDelivery("PICKED_UP", "DELIVERED")).toBe(true);
+    });
+
+    it("enforces reusable cleaning and recyclable processing transitions", () => {
+      expect(canTransitionContainer(
+        ContainerStatus.RETURNED,
+        ContainerStatus.SANITIZING,
+        PackagingType.REUSABLE_CONTAINER,
+      )).toBe(true);
+      expect(canTransitionContainer(
+        ContainerStatus.SANITIZING,
+        ContainerStatus.REUSABLE,
+        PackagingType.REUSABLE_CONTAINER,
+      )).toBe(true);
+      expect(canTransitionContainer(
+        ContainerStatus.RETURNED,
+        ContainerStatus.RECYCLED,
+        PackagingType.APPROVED_RECYCLABLE,
+      )).toBe(true);
+      expect(canTransitionContainer(
+        ContainerStatus.RETURNED,
+        ContainerStatus.REUSABLE,
+        PackagingType.APPROVED_RECYCLABLE,
+      )).toBe(false);
     });
   });
 

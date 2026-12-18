@@ -10,7 +10,8 @@ import { vendorsRouter } from "./modules/vendors/vendors.routes.js";
 import { groupCartRouter } from "./modules/group-cart/group-cart.routes.js";
 import { schedulingRouter } from "./modules/scheduling/scheduling.routes.js";
 import { partnerMenuRouter } from "./modules/partner-menu/partner-menu.routes.js";
-import { partnerRouter } from "./modules/partners/partners.routes.js";
+import { adminPartnerVerificationRouter, partnerRouter } from "./modules/partners/partners.routes.js";
+import { fulfillmentRouter } from "./modules/fulfillment/fulfillment.routes.js";
 
 export const app = express();
 
@@ -64,6 +65,8 @@ app.use("/api/v1/group-carts", groupCartRouter);
 app.use("/api/v1", schedulingRouter);
 app.use("/api/v1/partner/menu-items", partnerMenuRouter);
 app.use("/api/v1/partners", partnerRouter);
+app.use("/api/v1", adminPartnerVerificationRouter);
+app.use("/api/v1", fulfillmentRouter);
 
 app.use((_req, _res, next) => {
   next(new AppError(404, "NOT_FOUND", "Route was not found."));

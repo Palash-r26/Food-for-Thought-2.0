@@ -12,7 +12,7 @@ Test the rules the judges will probe, not everything.
 - **Manual script:** run the demo path end to end on the deployed URL before recording.
 
 ## Environment variables
-Backend: `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN`, `PORT`, `SWIGGY_MCP_ENABLED` (optional), `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` for menu-photo uploads. `REDIS_URL` independently enables Redis catalog caching and is optional. Frontend: `VITE_API_URL`. Keep `.env` out of git; commit `.env.example`.
+Backend: `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN`, `PORT`, `SWIGGY_MCP_ENABLED` (optional), `CONTAINER_RETURN_POINTS` (optional; defaults to 10), `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` for menu-photo uploads. `REDIS_URL` independently enables Redis catalog caching and is optional. Frontend: `VITE_API_URL`. Keep `.env` out of git; commit `.env.example`.
 
 Cloudinary is the media store: create API credentials in its dashboard, add all three `CLOUDINARY_*` variables to the backend environment, and deploy. The server validates image contents and enforces a 5 MB size limit. Redis is a separate cache: create a Redis instance, add its TLS connection URL as `REDIS_URL`, and deploy. Catalog requests continue against PostgreSQL if Redis is not configured or is temporarily unavailable.
 

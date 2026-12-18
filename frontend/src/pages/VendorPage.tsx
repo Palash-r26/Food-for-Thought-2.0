@@ -128,6 +128,7 @@ export function VendorPage() {
                   alt={item.name}
                   className="h-20 w-20 shrink-0 rounded-lg object-cover sm:h-24 sm:w-24"
                   loading="lazy"
+                  decoding="async"
                   src={item.imageUrl}
                 />
               )}

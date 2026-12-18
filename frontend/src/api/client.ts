@@ -30,10 +30,19 @@ export async function apiClient<T>(
 
   if (response.status === 204) return undefined as T;
 
-  const payload = (await response.json().catch(() => null)) as
-    | { error?: { code?: string; message?: string } }
-    | T
-    | null;
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    if (response.ok) {
+      throw new ApiError(
+        "The server returned an invalid response.",
+        response.status,
+        "INVALID_RESPONSE",
+      );
+    }
+  }
+
   if (!response.ok) {
     const apiError = payload as { error?: { code?: string; message?: string } } | null;
     throw new ApiError(

@@ -1,0 +1,148 @@
+import { Role } from "@prisma/client";
+import { Router } from "express";
+import { requireAuth, requireRole } from "../../middleware/auth.js";
+import { validateBody, validateParams } from "../../middleware/validate.js";
+import {
+  assignDeliveryController,
+  createRecyclingPartnerController,
+  getContainerQrController,
+  getRewardsController,
+  issueOrderContainersController,
+  listAuthorizedRecyclingPartnersController,
+  listPartnerContainersController,
+  listPartnerOrdersController,
+  listRecyclingPartnersController,
+  listReturnableContainersController,
+  listRiderDeliveriesController,
+  setRecyclingPartnerAuthorizationController,
+  updateContainerStatusController,
+  updatePartnerOrderStatusController,
+  updateRiderDeliveryStatusController,
+  verifyContainerReturnController,
+} from "./fulfillment.controller.js";
+import {
+  containerIdParamsSchema,
+  createContainersSchema,
+  createRecyclingPartnerSchema,
+  deliveryIdParamsSchema,
+  orderIdParamsSchema,
+  recyclingPartnerIdParamsSchema,
+  updateContainerStatusSchema,
+  updateDeliveryStatusSchema,
+  updateOrderStatusSchema,
+  updateRecyclingPartnerAuthorizationSchema,
+  verifyContainerReturnSchema,
+} from "./fulfillment.schemas.js";
+
+export const fulfillmentRouter = Router();
+
+fulfillmentRouter.get(
+  "/partner/orders",
+  requireAuth,
+  requireRole(Role.PARTNER),
+  listPartnerOrdersController,
+);
+fulfillmentRouter.patch(
+  "/partner/orders/:id/status",
+  requireAuth,
+  requireRole(Role.PARTNER),
+  validateParams(orderIdParamsSchema),
+  validateBody(updateOrderStatusSchema),
+  updatePartnerOrderStatusController,
+);
+fulfillmentRouter.post(
+  "/orders/:id/assign-delivery",
+  requireAuth,
+  requireRole(Role.PARTNER),
+  validateParams(orderIdParamsSchema),
+  assignDeliveryController,
+);
+fulfillmentRouter.post(
+  "/orders/:id/containers",
+  requireAuth,
+  requireRole(Role.PARTNER),
+  validateParams(orderIdParamsSchema),
+  validateBody(createContainersSchema),
+  issueOrderContainersController,
+);
+fulfillmentRouter.get(
+  "/rider/deliveries",
+  requireAuth,
+  requireRole(Role.RIDER),
+  listRiderDeliveriesController,
+);
+fulfillmentRouter.patch(
+  "/rider/deliveries/:deliveryId/status",
+  requireAuth,
+  requireRole(Role.RIDER),
+  validateParams(deliveryIdParamsSchema),
+  validateBody(updateDeliveryStatusSchema),
+  updateRiderDeliveryStatusController,
+);
+fulfillmentRouter.get(
+  "/containers/returnable",
+  requireAuth,
+  requireRole(Role.CUSTOMER),
+  listReturnableContainersController,
+);
+fulfillmentRouter.get(
+  "/containers/:id/qr",
+  requireAuth,
+  requireRole(Role.CUSTOMER),
+  validateParams(containerIdParamsSchema),
+  getContainerQrController,
+);
+fulfillmentRouter.post(
+  "/container-returns/verify",
+  requireAuth,
+  requireRole(Role.RIDER),
+  validateBody(verifyContainerReturnSchema),
+  verifyContainerReturnController,
+);
+fulfillmentRouter.get(
+  "/rewards",
+  requireAuth,
+  requireRole(Role.CUSTOMER),
+  getRewardsController,
+);
+fulfillmentRouter.patch(
+  "/containers/:id/status",
+  requireAuth,
+  requireRole(Role.PARTNER, Role.ADMIN),
+  validateParams(containerIdParamsSchema),
+  validateBody(updateContainerStatusSchema),
+  updateContainerStatusController,
+);
+fulfillmentRouter.get(
+  "/partner/containers",
+  requireAuth,
+  requireRole(Role.PARTNER),
+  listPartnerContainersController,
+);
+fulfillmentRouter.get(
+  "/partner/recycling-partners",
+  requireAuth,
+  requireRole(Role.PARTNER),
+  listAuthorizedRecyclingPartnersController,
+);
+fulfillmentRouter.get(
+  "/admin/recycling-partners",
+  requireAuth,
+  requireRole(Role.ADMIN),
+  listRecyclingPartnersController,
+);
+fulfillmentRouter.post(
+  "/admin/recycling-partners",
+  requireAuth,
+  requireRole(Role.ADMIN),
+  validateBody(createRecyclingPartnerSchema),
+  createRecyclingPartnerController,
+);
+fulfillmentRouter.patch(
+  "/admin/recycling-partners/:id",
+  requireAuth,
+  requireRole(Role.ADMIN),
+  validateParams(recyclingPartnerIdParamsSchema),
+  validateBody(updateRecyclingPartnerAuthorizationSchema),
+  setRecyclingPartnerAuthorizationController,
+);

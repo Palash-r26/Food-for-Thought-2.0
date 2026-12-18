@@ -18,6 +18,7 @@ const envSchema = z.object({
   CORS_ORIGIN: corsOriginsSchema,
   PORT: z.coerce.number().int().positive().default(4000),
   SWIGGY_MCP_ENABLED: z.enum(["true", "false"]).default("false"),
+  CONTAINER_RETURN_POINTS: z.coerce.number().int().min(1).default(10),
   REDIS_URL: z.string().url().optional(),
   CLOUDINARY_CLOUD_NAME: z.string().trim().min(1).optional(),
   CLOUDINARY_API_KEY: z.string().trim().min(1).optional(),
