@@ -156,6 +156,7 @@ model GroupCartItem {
   qty            Int
   unitPricePaise Int
   notes          String?
+  idempotencyKey String?   @unique
   groupCart      GroupCart @relation(fields: [groupCartId], references: [id])
 
   @@index([groupCartId])

@@ -11,6 +11,7 @@ import { toast } from "react-toastify";
 import { useSelector } from "react-redux";
 import { apiClient } from "../api/client";
 import type { RootState } from "../app/store";
+import { useGroupSession } from "../features/group-session/GroupSessionContext";
 import { Button, Card, EmptyState, Shimmer } from "../components/ui";
 import type { Address } from "../features/auth/authSlice";
 import { formatRupees } from "../lib/money";
@@ -27,13 +28,6 @@ type OrderShare = {
   status: string;
   paidAt: string | null;
   remindedAt: string | null;
-};
-type MenuItem = {
-  id: string;
-  name: string;
-  pricePaise: number;
-  veg: boolean;
-  available: boolean;
 };
 
 type GroupCartData = {
@@ -93,15 +87,15 @@ const orderSteps = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELI
 
 export function GroupCartPage() {
   const { cartId } = useParams();
+  const navigate = useNavigate();
   const currentUserId = useSelector((state: RootState) => state.auth.user?.id);
+  const { startSession } = useGroupSession();
   const [cart, setCart] = useState<GroupCartData | null>(null);
-  const [menu, setMenu] = useState<MenuItem[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [splitMode, setSplitMode] = useState<SplitMode>("BY_ITEMS");
   const [groupNameDraft, setGroupNameDraft] = useState("");
   const [contactPhoneDraft, setContactPhoneDraft] = useState("");
   const [tipRupeesDraft, setTipRupeesDraft] = useState("0");
-  const [showMenuPicker, setShowMenuPicker] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [countdownText, setCountdownText] = useState("");
@@ -163,19 +157,6 @@ export function GroupCartPage() {
   }, [loadCart]);
 
   useEffect(() => {
-    if (!cart?.vendorId) return;
-    let active = true;
-    apiClient<{ items: MenuItem[] }>(`/vendors/${encodeURIComponent(cart.vendorId)}/menu`)
-      .then((res) => {
-        if (active) setMenu(res.items);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [cart?.vendorId]);
-
-  useEffect(() => {
     if (!cart?.expiresAt) {
       setCountdownText("");
       return;
@@ -231,23 +212,6 @@ export function GroupCartPage() {
       if (successMsg) toast.success(successMsg);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update group cart.");
-    } finally {
-      setBusyAction(null);
-    }
-  }
-
-  async function addDish(menuItemId: string) {
-    if (!cartId) return;
-    setBusyAction(`add-${menuItemId}`);
-    try {
-      await apiClient(`/group-carts/${cartId}/items`, {
-        method: "POST",
-        body: JSON.stringify({ menuItemId, qty: 1 }),
-      });
-      await loadCart();
-      toast.success("Dish added.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not add dish.");
     } finally {
       setBusyAction(null);
     }
@@ -512,37 +476,20 @@ export function GroupCartPage() {
           {cart.status === "OPEN" && (
             <Button
               className="min-h-10 px-3 py-1.5 text-sm"
-              onClick={() => setShowMenuPicker((prev) => !prev)}
+              onClick={() => {
+                if (!currentUserId) return;
+                const started = startSession({
+                  groupOrderId: cart.id,
+                  restaurantId: cart.vendorId,
+                  memberId: currentUserId,
+                });
+                if (started) navigate(`/vendors/${cart.vendorId}`);
+              }}
             >
-              {showMenuPicker ? "Hide menu" : "+ Add dishes"}
+              + Add dishes
             </Button>
           )}
         </div>
-
-        {showMenuPicker && cart.status === "OPEN" && (
-          <div className="mt-4 max-h-64 space-y-2 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3">
-            {menu.map((dish) => (
-              <div
-                key={dish.id}
-                className="flex items-center justify-between gap-2 rounded-lg bg-white p-2.5 shadow-sm"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{dish.name}</p>
-                  <p className="text-xs text-slate-500">
-                    {dish.veg ? "Veg" : "Non-veg"} · {formatRupees(dish.pricePaise)}
-                  </p>
-                </div>
-                <Button
-                  className="min-h-9 px-3 py-1 text-xs"
-                  disabled={busyAction !== null}
-                  onClick={() => void addDish(dish.id)}
-                >
-                  Add
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
 
         <div className="mt-4 space-y-4">
           {cart.items.length === 0 ? (
@@ -979,6 +926,8 @@ export function GroupCartPage() {
 export function JoinGroupPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const currentUserId = useSelector((state: RootState) => state.auth.user?.id);
+  const { startSession } = useGroupSession();
   const [code, setCode] = useState(searchParams.get("code") ?? "");
   const [joining, setJoining] = useState(false);
 
@@ -990,6 +939,20 @@ export function JoinGroupPage() {
         method: "POST",
         body: JSON.stringify({ code }),
       });
+      const joined = await apiClient<GroupCartData>(
+        `/group-carts/${encodeURIComponent(result.id)}`,
+      );
+      if (currentUserId && joined.status === "OPEN") {
+        const started = startSession({
+          groupOrderId: joined.id,
+          restaurantId: joined.vendorId,
+          memberId: currentUserId,
+        });
+        if (started) {
+          navigate(`/vendors/${joined.vendorId}`);
+          return;
+        }
+      }
       navigate(`/group-carts/${result.id}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not join this group.");

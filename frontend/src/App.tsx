@@ -7,7 +7,9 @@ import { apiClient } from "./api/client";
 import type { AppDispatch, RootState } from "./app/store";
 import { Button } from "./components/ui";
 import { AddressDrawer } from "./components/AddressDrawer";
+import { GroupSessionBanner } from "./components/GroupSessionBanner";
 import { RoleNavigation } from "./components/RoleNavigation";
+import { GroupSessionProvider, useGroupSession } from "./features/group-session/GroupSessionContext";
 import { clearSession, setSession, type Address, type User } from "./features/auth/authSlice";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage, SignupPage } from "./pages/AuthPages";
@@ -38,6 +40,21 @@ const AdminPartnerVerificationPage = lazy(() =>
 const OffersPage = lazy(() =>
   import("./pages/OffersPage").then((module) => ({ default: module.OffersPage })),
 );
+const MessDiscoveryPage = lazy(() =>
+  import("./pages/MessDiscoveryPage").then((module) => ({ default: module.MessDiscoveryPage })),
+);
+const MessProfilePage = lazy(() =>
+  import("./pages/MessProfilePage").then((module) => ({ default: module.MessProfilePage })),
+);
+const MessCheckoutPage = lazy(() =>
+  import("./pages/MessCheckoutPage").then((module) => ({ default: module.MessCheckoutPage })),
+);
+const MessSubscriptionsPage = lazy(() =>
+  import("./pages/MessSubscriptionsPage").then((module) => ({ default: module.MessSubscriptionsPage })),
+);
+const MessOrdersPage = lazy(() =>
+  import("./pages/MessOrdersPage").then((module) => ({ default: module.MessOrdersPage })),
+);
 
 const fallbackAddresses: Address[] = [
   { id: "campus-residency", label: "Campus area", line1: "Campus Residency", city: "Mumbai", pincode: "" },
@@ -61,6 +78,7 @@ function AppLayout({ authChecked }: { authChecked: boolean }) {
   const location = useLocation();
   const isHomePage = location.pathname === "/";
   const { user } = useSelector((state: RootState) => state.auth);
+  const { session: groupSession } = useGroupSession();
   const cartCount = useSelector((state: RootState) =>
     state.cart.items.reduce((count, item) => count + item.qty, 0),
   );
@@ -190,6 +208,17 @@ function AppLayout({ authChecked }: { authChecked: boolean }) {
               <FiGift aria-hidden="true" className="sm:hidden" />
               <span>Offers</span>
             </Link>
+            <Link
+              aria-current={location.pathname.startsWith("/messes") ? "page" : undefined}
+              className={`min-h-11 rounded-lg px-2 py-3 text-sm font-bold transition sm:px-3 ${
+                isHomePage
+                  ? "text-white hover:bg-white/15"
+                  : "text-slate-700 hover:bg-orange-50 hover:text-orange-800"
+              }`}
+              to="/messes"
+            >
+              Mess &amp; Tiffin
+            </Link>
             {user && (
               <RoleNavigation
                 pathname={location.pathname}
@@ -235,14 +264,27 @@ function AppLayout({ authChecked }: { authChecked: boolean }) {
                 <span className="hidden sm:inline">Sign in</span>
               </Link>
             )}
-            <Link aria-label={`Cart${cartCount ? `, ${cartCount} items` : ""}`} className={`relative flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 transition ${isHomePage ? "text-white hover:bg-white/15" : "text-slate-800 hover:bg-orange-50"}`} to="/cart">
-              <FiShoppingBag aria-hidden="true" className="text-xl" />
-              <span className="ml-1 hidden text-sm font-bold sm:inline">Cart</span>
-              {cartCount > 0 && <span className="absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] font-bold text-white">{cartCount}</span>}
-            </Link>
+            {groupSession?.active ? (
+              <span
+                aria-disabled="true"
+                aria-label="Personal cart paused during group order"
+                className={`relative flex min-h-11 min-w-11 cursor-not-allowed items-center justify-center rounded-lg px-2 opacity-50 ${isHomePage ? "text-white" : "text-slate-500"}`}
+                title="Personal cart paused during group order"
+              >
+                <FiShoppingBag aria-hidden="true" className="text-xl" />
+                <span className="ml-1 hidden text-sm font-bold sm:inline">Cart</span>
+              </span>
+            ) : (
+              <Link aria-label={`Cart${cartCount ? `, ${cartCount} items` : ""}`} className={`relative flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 transition ${isHomePage ? "text-white hover:bg-white/15" : "text-slate-800 hover:bg-orange-50"}`} to="/cart">
+                <FiShoppingBag aria-hidden="true" className="text-xl" />
+                <span className="ml-1 hidden text-sm font-bold sm:inline">Cart</span>
+                {cartCount > 0 && <span className="absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] font-bold text-white">{cartCount}</span>}
+              </Link>
+            )}
           </div>
         </nav>
       </header>
+      <GroupSessionBanner />
       <Outlet
         context={{
           authChecked,
@@ -295,10 +337,17 @@ export function App() {
   }, [dispatch]);
 
   return (
-    <Routes>
+    <GroupSessionProvider>
+      <Routes>
       <Route element={<AppLayout authChecked={authChecked} />}>
         <Route index element={<HomePage />} />
         <Route path="offers" element={<Suspense fallback={<PageLoading />}><OffersPage /></Suspense>} />
+        <Route path="messes" element={<Suspense fallback={<PageLoading />}><MessDiscoveryPage /></Suspense>} />
+        <Route path="messes/checkout" element={<Suspense fallback={<PageLoading />}><MessCheckoutPage /></Suspense>} />
+        <Route path="messes/subscriptions" element={<Suspense fallback={<PageLoading />}><MessSubscriptionsPage /></Suspense>} />
+        <Route path="messes/orders" element={<Suspense fallback={<PageLoading />}><MessOrdersPage /></Suspense>} />
+        <Route path="messes/orders/:orderId" element={<Suspense fallback={<PageLoading />}><MessOrdersPage /></Suspense>} />
+        <Route path="messes/:messId" element={<Suspense fallback={<PageLoading />}><MessProfilePage /></Suspense>} />
         <Route path="login" element={<LoginPage />} />
         <Route path="signup" element={<SignupPage />} />
         <Route path="vendors/:vendorId" element={<VendorPage />} />
@@ -325,6 +374,7 @@ export function App() {
         </Route>
         <Route path="*" element={<main className="mx-auto max-w-5xl px-4 py-10"><h1 className="text-2xl font-bold">Page not found</h1><Link className="mt-4 inline-block text-brand" to="/">Return home</Link></main>} />
       </Route>
-    </Routes>
+      </Routes>
+    </GroupSessionProvider>
   );
 }

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import { apiClient } from "../api/client";
-import type { RootState, AppDispatch } from "../app/store";
-import { addItem } from "../features/cart/cartSlice";
+import type { RootState } from "../app/store";
+import { useGroupSession } from "../features/group-session/GroupSessionContext";
+import { useAddToCart } from "../hooks/useAddToCart";
 import { formatRupees } from "../lib/money";
 import { Button, Card, EmptyState, Shimmer, TrustBadge } from "../components/ui";
 import type { Vendor } from "./HomePage";
@@ -20,12 +21,101 @@ type MenuItem = {
 
 type MenuResponse = { vendor: Vendor; items: MenuItem[] };
 
+function VendorDishRow({
+  vendorId,
+  vendorName,
+  item,
+}: {
+  vendorId: string;
+  vendorName: string;
+  item: MenuItem;
+}) {
+  const {
+    isGroupMode,
+    isOtherRestaurant,
+    isCartLocked,
+    isUnavailable,
+    pending,
+    currentGroupQty,
+    buttonLabel,
+    add,
+    increment,
+    decrement,
+  } = useAddToCart(vendorId, vendorName, item);
+
+  return (
+    <Card>
+      <div
+        className={`flex items-center justify-between gap-4 ${
+          isOtherRestaurant ? "opacity-50" : ""
+        }`}
+      >
+        {item.imageUrl && (
+          <img
+            alt={item.name}
+            className="h-20 w-20 shrink-0 rounded-lg object-cover sm:h-24 sm:w-24"
+            loading="lazy"
+            decoding="async"
+            src={item.imageUrl}
+          />
+        )}
+        <div className="min-w-0 flex-1">
+          <p className={`text-xs font-semibold ${item.veg ? "text-green-700" : "text-red-700"}`}>
+            {item.veg ? "VEG" : "NON-VEG"}
+            {item.slot ? ` · ${item.slot}` : ""}
+          </p>
+          <h2 className="mt-1 font-semibold">{item.name}</h2>
+          <p className="mt-1 text-sm text-slate-700">{formatRupees(item.pricePaise)}</p>
+        </div>
+
+        {isGroupMode && currentGroupQty > 0 && !isOtherRestaurant ? (
+          <div className="inline-flex min-h-11 items-center rounded-lg border border-emerald-700 bg-emerald-50">
+            <button
+              aria-label={`Decrease quantity of ${item.name} in group cart`}
+              className="flex h-11 w-10 items-center justify-center font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+              disabled={pending || isCartLocked}
+              onClick={decrement}
+              type="button"
+            >
+              -
+            </button>
+            <span className="min-w-7 text-center text-sm font-extrabold text-emerald-900">
+              {currentGroupQty}
+            </span>
+            <button
+              aria-label={`Increase quantity of ${item.name} in group cart`}
+              className="flex h-11 w-10 items-center justify-center font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+              disabled={pending || isCartLocked}
+              onClick={increment}
+              type="button"
+            >
+              +
+            </button>
+          </div>
+        ) : (
+          <Button
+            aria-label={`${buttonLabel} ${item.name}`}
+            className={
+              isGroupMode && !isOtherRestaurant && !isCartLocked && !isUnavailable
+                ? "bg-emerald-700 hover:bg-emerald-800"
+                : ""
+            }
+            disabled={isOtherRestaurant || isCartLocked || isUnavailable || pending}
+            onClick={() => add()}
+          >
+            {pending ? "Adding..." : buttonLabel}
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 export function VendorPage() {
   const { vendorId } = useParams();
   const navigate = useNavigate();
-  const dispatch = useDispatch<AppDispatch>();
-  const cartVendorId = useSelector((state: RootState) => state.cart.vendorId);
   const user = useSelector((state: RootState) => state.auth.user);
+  const { startSession } = useGroupSession();
   const [data, setData] = useState<MenuResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [startingGroup, setStartingGroup] = useState(false);
@@ -41,6 +131,11 @@ export function VendorPage() {
       const created = await apiClient<{ id: string; code: string }>("/group-carts", {
         method: "POST",
         body: JSON.stringify({ vendorId: data.vendor.id }),
+      });
+      startSession({
+        groupOrderId: created.id,
+        restaurantId: data.vendor.id,
+        memberId: user.id,
       });
       toast.success(`Group cart created! Invite code: ${created.code}`);
       navigate(`/group-carts/${created.id}`);
@@ -69,27 +164,6 @@ export function VendorPage() {
       active = false;
     };
   }, [vendorId]);
-
-  function addToCart(item: MenuItem) {
-    if (!data) return;
-    if (cartVendorId && cartVendorId !== data.vendor.id) {
-      toast.warn("Your cart has items from another vendor. Clear it before switching vendors.");
-      return;
-    }
-    dispatch(
-      addItem({
-        menuItemId: item.id,
-        vendorId: data.vendor.id,
-        vendorName: data.vendor.name,
-        name: item.name,
-        pricePaise: item.pricePaise,
-        qty: 1,
-        veg: item.veg,
-        imageUrl: item.imageUrl,
-      }),
-    );
-    toast.success(`${item.name} added to cart.`);
-  }
 
   if (loading) {
     return <div className="mx-auto max-w-4xl space-y-4 px-4 py-8"><Shimmer className="h-28" /><Shimmer className="h-36" /></div>;
@@ -121,29 +195,12 @@ export function VendorPage() {
         {data.items.length === 0 ? (
           <EmptyState title="Menu is empty" description="Check back when the vendor has added available items." />
         ) : data.items.map((item) => (
-          <Card key={item.id}>
-            <div className="flex items-center justify-between gap-4">
-              {item.imageUrl && (
-                <img
-                  alt={item.name}
-                  className="h-20 w-20 shrink-0 rounded-lg object-cover sm:h-24 sm:w-24"
-                  loading="lazy"
-                  decoding="async"
-                  src={item.imageUrl}
-                />
-              )}
-              <div className="min-w-0">
-                <p className={`text-xs font-semibold ${item.veg ? "text-green-700" : "text-red-700"}`}>
-                  {item.veg ? "VEG" : "NON-VEG"}{item.slot ? ` · ${item.slot}` : ""}
-                </p>
-                <h2 className="mt-1 font-semibold">{item.name}</h2>
-                <p className="mt-1 text-sm text-slate-700">{formatRupees(item.pricePaise)}</p>
-              </div>
-              <Button aria-label={`Add ${item.name} to cart`} onClick={() => addToCart(item)}>
-                Add
-              </Button>
-            </div>
-          </Card>
+          <VendorDishRow
+            item={item}
+            key={item.id}
+            vendorId={data.vendor.id}
+            vendorName={data.vendor.name}
+          />
         ))}
       </div>
     </div>

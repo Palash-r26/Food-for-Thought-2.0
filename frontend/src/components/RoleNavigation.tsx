@@ -11,6 +11,9 @@ type RoleNavigationProps = {
 
 const linksByRole: Record<User["role"], Array<{ to: string; label: string }>> = {
   CUSTOMER: [
+    { to: "/messes", label: "Mess & Tiffin" },
+    { to: "/messes/subscriptions", label: "Subscriptions" },
+    { to: "/messes/orders", label: "Mess Orders" },
     { to: "/join-group", label: "Group order" },
     { to: "/schedule", label: "Meal planner" },
     { to: "/rewards", label: "Returns" },

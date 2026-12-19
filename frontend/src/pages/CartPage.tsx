@@ -5,6 +5,7 @@ import { FiArrowLeft, FiMinus, FiPlus, FiTrash2 } from "react-icons/fi";
 import { apiClient } from "../api/client";
 import type { AppDispatch, RootState } from "../app/store";
 import { clearCart, removeItem, setItemQuantity } from "../features/cart/cartSlice";
+import { useGroupSession } from "../features/group-session/GroupSessionContext";
 import { formatRupees } from "../lib/money";
 import { Button, EmptyState } from "../components/ui";
 
@@ -14,6 +15,7 @@ export function CartPage() {
   const cart = useSelector((state: RootState) => state.cart);
   const user = useSelector((state: RootState) => state.auth.user);
   const token = useSelector((state: RootState) => state.auth.token);
+  const { session: groupSession } = useGroupSession();
   const totalPaise = cart.items.reduce(
     (total, item) => total + item.pricePaise * item.qty,
     0,
@@ -144,9 +146,18 @@ export function CartPage() {
                 Menu prices are shown here. The server calculates the final order total; no delivery charge or discount is assumed.
               </p>
             </div>
-            <Button className="mt-5 min-h-12 w-full justify-center" onClick={startGroupOrder}>
-              Start a group order
-            </Button>
+            {groupSession?.active ? (
+              <div className="mt-5 space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-950">
+                <p>Personal cart paused during group order.</p>
+                <Link className="inline-block underline" to={`/group-carts/${groupSession.groupOrderId}`}>
+                  Return to group cart
+                </Link>
+              </div>
+            ) : (
+              <Button className="mt-5 min-h-12 w-full justify-center" onClick={startGroupOrder}>
+                Start a group order
+              </Button>
+            )}
           </aside>
         </div>
       )}

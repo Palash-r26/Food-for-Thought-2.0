@@ -54,7 +54,14 @@ export async function addGroupCartItemController(req: Request, res: Response) {
   const { id } = groupCartIdSchema.parse(req.params);
   const input = addGroupCartItemSchema.parse(req.body);
   res.status(201).json(
-    await addGroupCartItem(id, currentUserId(req), input.menuItemId, input.qty, input.notes),
+    await addGroupCartItem(
+      id,
+      currentUserId(req),
+      input.menuItemId,
+      input.qty,
+      input.notes,
+      input.idempotencyKey,
+    ),
   );
 }
 

@@ -234,24 +234,28 @@ export async function addGroupCartItem(
   menuItemId: string,
   qty: number,
   notes?: string,
+  idempotencyKey?: string,
 ) {
+  if (idempotencyKey) {
+    const existing = await prisma.groupCartItem.findUnique({
+      where: { idempotencyKey },
+      select: { id: true, groupCartId: true },
+    });
+    if (existing && existing.groupCartId === id) {
+      return { id: existing.id };
+    }
+  }
+
   const cart = await findCart(prisma, id);
   assertMember(cart, userId);
   assertEditable(cart);
 
   const menuItem = await prisma.menuItem.findUnique({
     where: { id: menuItemId },
-    select: { id: true, vendorId: true, pricePaise: true, available: true },
+    select: { id: true, pricePaise: true, available: true },
   });
   if (!menuItem || !menuItem.available) {
     throw new AppError(404, "MENU_ITEM_NOT_FOUND", "Available menu item was not found.");
-  }
-  if (menuItem.vendorId !== cart.vendorId) {
-    throw new AppError(
-      409,
-      "VENDOR_MISMATCH",
-      "A group cart can contain items from one vendor only.",
-    );
   }
 
   const [item] = await prisma.$transaction([
@@ -263,6 +267,7 @@ export async function addGroupCartItem(
         qty,
         unitPricePaise: menuItem.pricePaise,
         notes: notes || null,
+        idempotencyKey: idempotencyKey || null,
       },
     }),
     prisma.groupCart.update({

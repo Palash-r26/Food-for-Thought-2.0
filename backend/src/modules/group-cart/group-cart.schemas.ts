@@ -18,6 +18,7 @@ export const addGroupCartItemSchema = z.object({
   menuItemId: z.string().min(1).max(64),
   qty: z.number().int().min(1).max(50),
   notes: z.string().trim().max(160).optional(),
+  idempotencyKey: z.string().trim().min(8).max(128).optional(),
 });
 
 export const updateGroupCartItemSchema = z.object({

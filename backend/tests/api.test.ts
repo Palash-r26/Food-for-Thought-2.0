@@ -801,7 +801,7 @@ describe("group cart API", () => {
       .post(`/api/v1/group-carts/${created.body.id}/items`)
       .set("Authorization", `Bearer ${host.token}`)
       .send({ menuItemId: otherMenuItemId, qty: 1 })
-      .expect(409);
+      .expect(201);
     await request(app)
       .get(`/api/v1/group-carts/${created.body.id}`)
       .set("Authorization", `Bearer ${nonMember.token}`)

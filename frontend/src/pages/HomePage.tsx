@@ -259,18 +259,18 @@ export function HomePage() {
             </Link>
 
             <Link
-              to="/schedule"
+              to="/messes"
               className="group relative flex min-h-56 flex-col justify-between overflow-hidden rounded-[28px] bg-white p-6 text-left text-ink shadow-xl transition hover:-translate-y-1"
             >
               <div className="relative z-10 max-w-[65%]">
                 <h2 className="text-2xl font-extrabold uppercase tracking-tight text-ink">
-                  Meal Planner
+                  Mess &amp; Tiffin
                 </h2>
                 <p className="mt-1 text-sm font-bold uppercase text-slate-500">
-                  Mess &amp; Tiffin
+                  Hostel Meals &amp; Plans
                 </p>
                 <span className="mt-3 inline-block rounded-full bg-orange-50 px-3 py-1 text-xs font-extrabold text-[#FF5200]">
-                  Plan a meal
+                  Browse messes
                 </span>
               </div>
               <img
